@@ -22,8 +22,8 @@ Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
 
 | | |
 |---|---|
-| ![Docked beside a YouTube video](docs/screenshots/docked.png) | ![Chords over lyrics with the Chords toolbox](docs/screenshots/chords.png) |
-| Docked beside the video | Chords over lyrics, with chord charts |
+| ![Notes with chords over lyrics, a loop and the Chords toolbox](docs/screenshots/main.png) | ![Chord Editor](docs/screenshots/chords.png) |
+| Chords over lyrics, loops and chord charts | The Chord Editor |
 | ![Loops and the metronome](docs/screenshots/loops-metronome.png) | ![The tuner](docs/screenshots/tuner.png) |
 | A–B loops and the lucky-cat metronome | The tuner |
 
