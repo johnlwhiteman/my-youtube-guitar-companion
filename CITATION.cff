@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "My YouTube Guitar Companion"
+abstract: >-
+  A Chrome extension for guitar and bass players learning songs on YouTube:
+  a rich-text note editor saved per video, Loops with A/B loops, saved and
+  named loops per saved video, pitch-preserving speed control from 25% to 500%, a delay
+  before each loop and an automatic speed increment per loop, plus PDF save,
+  preview and print.
+authors:
+  - given-names: John L.
+    family-names: Whiteman
+repository-code: "https://github.com/johnlwhiteman/fretnotes"
+url: "https://github.com/johnlwhiteman/fretnotes"
+license: MIT
+version: 0.53.0
+date-released: "2026-11-29"
+keywords:
+  - chrome-extension
+  - youtube
+  - guitar
+  - bass
+  - music-practice
+  - looper
+  - notes
+  - tablature

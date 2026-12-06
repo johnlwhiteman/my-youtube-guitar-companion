@@ -1,0 +1,531 @@
+/* My YouTube Guitar Companion · Tools ▸ Chords — the chord library (laid out like Guitar Playa
+ * Companion's Chords).
+ *
+ * Left: Find a Chord, All · Library · Mine, and every chord type for the
+ * root, grouped (Triads, Suspended & Added, Sevenths, Extended).
+ * Right: Root, guitar type, tuning, Diagrams · Text; the chord's name,
+ * notes and formula; then a card for every shape (the usual one first).
+ * Clicking a card chooses it (your songs show it); Insert into Chords adds it
+ * to the song's Chords panel.
+ */
+(() => {
+  'use strict';
+  const E = window.FretEditor;
+  const C = window.FretChords;
+
+  const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  // Chord types, grouped. iv: semitones above the root (9th = 14 …) for notes and formula.
+  const TYPES = [
+    { s: '', name: 'Major', group: 'Triads', iv: [0, 4, 7] },
+    { s: 'm', name: 'Minor', group: 'Triads', iv: [0, 3, 7] },
+    { s: 'dim', name: 'Diminished', group: 'Triads', iv: [0, 3, 6] },
+    { s: 'aug', name: 'Augmented', group: 'Triads', iv: [0, 4, 8] },
+    { s: '5', name: 'Power chord (5)', group: 'Triads', iv: [0, 7] },
+    { s: 'sus2', name: 'Suspended 2nd', group: 'Suspended & Added', iv: [0, 2, 7] },
+    { s: 'sus4', name: 'Suspended 4th', group: 'Suspended & Added', iv: [0, 5, 7] },
+    { s: 'add9', name: 'Added 9th', group: 'Suspended & Added', iv: [0, 4, 7, 14] },
+    { s: 'madd9', name: 'Minor added 9th', group: 'Suspended & Added', iv: [0, 3, 7, 14] },
+    { s: '6', name: 'Major 6th', group: 'Suspended & Added', iv: [0, 4, 7, 9] },
+    { s: 'm6', name: 'Minor 6th', group: 'Suspended & Added', iv: [0, 3, 7, 9] },
+    { s: '69', name: '6/9', group: 'Suspended & Added', iv: [0, 4, 7, 9, 14] },
+    { s: '7', name: 'Dominant 7th', group: 'Sevenths', iv: [0, 4, 7, 10] },
+    { s: 'maj7', name: 'Major 7th', group: 'Sevenths', iv: [0, 4, 7, 11] },
+    { s: 'm7', name: 'Minor 7th', group: 'Sevenths', iv: [0, 3, 7, 10] },
+    { s: 'mmaj7', name: 'Minor major 7th', group: 'Sevenths', iv: [0, 3, 7, 11] },
+    { s: '7sus4', name: '7th suspended 4th', group: 'Sevenths', iv: [0, 5, 7, 10] },
+    { s: 'dim7', name: 'Diminished 7th', group: 'Sevenths', iv: [0, 3, 6, 9] },
+    { s: 'm7b5', name: 'Half-diminished (m7♭5)', group: 'Sevenths', iv: [0, 3, 6, 10] },
+    { s: '7b5', name: '7th flat 5', group: 'Sevenths', iv: [0, 4, 6, 10] },
+    { s: '7#5', name: '7th sharp 5 (augmented 7th)', group: 'Sevenths', iv: [0, 4, 8, 10] },
+    { s: '9', name: 'Dominant 9th', group: 'Extended', iv: [0, 4, 7, 10, 14] },
+    { s: 'maj9', name: 'Major 9th', group: 'Extended', iv: [0, 4, 7, 11, 14] },
+    { s: 'm9', name: 'Minor 9th', group: 'Extended', iv: [0, 3, 7, 10, 14] },
+    { s: '9sus4', name: '9th suspended 4th', group: 'Extended', iv: [0, 5, 7, 10, 14] },
+    { s: '7b9', name: '7th flat 9', group: 'Extended', iv: [0, 4, 7, 10, 13] },
+    { s: '7#9', name: '7th sharp 9 (Hendrix)', group: 'Extended', iv: [0, 4, 7, 10, 15] },
+    { s: '11', name: 'Dominant 11th', group: 'Extended', iv: [0, 7, 10, 14, 17] },
+    { s: 'm11', name: 'Minor 11th', group: 'Extended', iv: [0, 3, 7, 10, 14, 17] },
+    { s: 'add11', name: 'Added 11th', group: 'Extended', iv: [0, 4, 7, 17] },
+    { s: '7#11', name: '7th sharp 11', group: 'Extended', iv: [0, 4, 7, 10, 18] },
+    { s: '13', name: 'Dominant 13th', group: 'Extended', iv: [0, 4, 7, 10, 14, 21] },
+    { s: 'maj13', name: 'Major 13th', group: 'Extended', iv: [0, 4, 7, 11, 14, 21] },
+    { s: 'm13', name: 'Minor 13th', group: 'Extended', iv: [0, 3, 7, 10, 14, 21] },
+  ];
+  const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const pretty = (n) => String(n).replace(/#/g, '♯').replace(/b(?=\d|$|\/|m|M|s|a|d)/g, '♭');
+
+  // ---------------------------------------------------------------------------
+  // Window
+  // ---------------------------------------------------------------------------
+  const overlay = h('div', 'cl-overlay');
+  overlay.hidden = true;
+  overlay.innerHTML = `
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Chord Editor">
+      <div class="cl-head">
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Chord Editor</span>
+        <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="cl-headctl"></div>
+      <div class="cl-body">
+        <div class="cl-left">
+          <input class="cl-search" type="search" placeholder="Find A Chord" aria-label="Find A Chord" maxlength="20" spellcheck="false">
+          <div class="cl-filters" role="radiogroup">
+            <button data-f="all" class="on">All</button><button data-f="lib">Library</button><button data-f="mine">Mine</button>
+          </div>
+          <div class="cl-results"></div>
+        </div>
+        <div class="cl-right">
+          <div class="cl-setup"></div>
+          <div class="cl-detail"></div>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const $o = (sel) => overlay.querySelector(sel);
+  const search = $o('.cl-search'), results = $o('.cl-results'), setup = $o('.cl-setup'), detail = $o('.cl-detail');
+
+  let filter = 'all', root = 'A', selected = 'Am7';
+
+  // Where the cursor was in the notes when the window opened (chord names go there).
+  const editorEl = document.getElementById('editor');
+  let caret = null, inserted = new Set(), once = false;
+  // open({ once: true }): Edit ▸ Insert Chord — the window closes after you pick a chord
+  function open(opts) {
+    once = !!(opts && opts.once === true);
+    E.closeMenus();
+    const sel = getSelection();
+    caret = sel.rangeCount && editorEl.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
+    inserted = new Set();
+    overlay.hidden = false;
+    fillHead(overlay);
+    renderSetup();
+    renderResults();
+    showChord(selected);
+    search.focus();
+  }
+  function close() { overlay.hidden = true; }
+  $o('.cl-close').addEventListener('click', close);
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+  overlay.addEventListener('keydown', (e) => e.stopPropagation());     // keep editor shortcuts out of here
+  document.addEventListener('keydown', (e) => {
+    if (overlay.hidden || e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation();
+    close();
+  }, true);
+
+  // ---------------------------------------------------------------------------
+  // Left: chord types for the root (or what you typed), and your own chords
+  // ---------------------------------------------------------------------------
+  function item(name, desc) {
+    const b = h('button', 'cl-item');
+    b.dataset.name = name;
+    b.append(h('span', 'cl-item-name', pretty(name)), h('span', 'cl-item-desc', desc));
+    if (name === selected) b.classList.add('on');
+    b.addEventListener('click', () => showChord(name));
+    return b;
+  }
+  function renderResults() {
+    const q = search.value.trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    results.textContent = '';
+    let any = false;
+    const group = (label) => results.appendChild(h('div', 'cl-group', label));
+    // Library: every type for the root, or the types matching what you typed
+    if (filter !== 'mine') {
+      let r = root, rest = null;
+      const m = /^([a-gA-G])(#|b)?(.*)$/.exec(q);
+      if (q && m) { r = m[1].toUpperCase() + (m[2] || ''); rest = m[3].toLowerCase(); }
+      if (!q || m) {
+        let last = '';
+        for (const t of TYPES) {
+          if (rest != null && rest && !t.s.toLowerCase().includes(rest) && !t.name.toLowerCase().startsWith(rest)) continue;
+          if (t.group !== last) { group(t.group); last = t.group; }
+          results.appendChild(item(r + t.s, t.name));
+          any = true;
+        }
+      }
+    }
+    // Mine: your custom chords
+    if (filter !== 'lib') {
+      const ql = q.toLowerCase();
+      const mine = [...new Set(C.customs().map((c) => c.name))].filter((n) => !q || n.toLowerCase().includes(ql));
+      if (mine.length) { group('Mine'); mine.forEach((n) => { const b = item(n, 'Custom chord'); b.classList.add('custom'); results.appendChild(b); }); any = true; }
+    }
+    if (!any) results.appendChild(h('p', 'cl-none', filter === 'mine' ? 'You have no chords of your own yet.' : 'No chords found.'));
+  }
+  search.addEventListener('input', () => {
+    renderResults();
+    const raw = search.value.trim();
+    const q = C.canonName(raw) || raw;                       // AM7 → Am7
+    if (q && C.isChordName(q)) showChord(q);                // typed a whole chord: show it
+  });
+  search.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const b = results.querySelector('.cl-item');
+    if (b) showChord(b.dataset.name);
+  });
+  $o('.cl-filters').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-f]');
+    if (!b) return;
+    filter = b.dataset.f;
+    $o('.cl-filters').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    renderResults();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Right: Root · guitar type · tuning · Diagrams/Text
+  // ---------------------------------------------------------------------------
+  function select(label, options, value, onChange, cls) {
+    const sel = h('select', 'cl-select' + (cls ? ' ' + cls : ''));
+    sel.setAttribute('aria-label', label);
+    sel.title = label;
+    for (const [v, text] of options) { const o = h('option', null, text); o.value = v; if (v === value) o.selected = true; sel.appendChild(o); }
+    sel.addEventListener('change', () => onChange(sel.value));
+    return sel;
+  }
+  function renderSetup() {
+    setup.textContent = '';
+    const row = h('div', 'cl-setrow');
+    const lbl = h('span', 'cl-lbl', 'Root');
+    const rootSel = select('Root', ROOTS.map((r) => [r, pretty(r)]), root, (v) => {
+      root = v;
+      // keep the same chord type in the new root
+      const ch = C.parseChord(selected);
+      const suffix = ch ? selected.slice(/^[A-G](#|b)?/.exec(selected)[0].length) : '';
+      search.value = '';
+      renderResults();
+      showChord(v + (ch ? suffix : ''));
+    });
+    const seg = h('div', 'cl-seg');
+    [['diagrams', 'Diagrams'], ['tab', 'Tabs']].forEach(([v, label]) => {
+      const b = h('button', C.getView() === v ? 'on' : '', label);
+      b.disabled = !!ed;                             // not while editing a chord
+      b.addEventListener('click', () => C.setView(v));
+      seg.appendChild(b);
+    });
+    row.append(lbl, rootSel, seg);
+    setup.appendChild(row);
+  }
+  // Tuning list for the current instrument (also used by the Scale Editor)
+  function tuningSelect() {
+    const kind = (C.INSTRUMENTS.find((x) => x.id === C.getInstrument()) || C.INSTRUMENTS[0]).kind;
+    const tsel = h('select', 'cl-select cl-tuning');
+    tsel.setAttribute('aria-label', 'Tuning');
+    tsel.title = 'Tuning';
+    const cur = C.getTuning().join(',');
+    let grp = null, matched = false;
+    for (const t of C.TUNINGS) {
+      if (t.kind !== kind) continue;
+      if (t.group) { grp = h('optgroup'); grp.label = t.group; tsel.appendChild(grp); continue; }
+      const o = h('option', null, t.name.replace(/ \(.*\)$/, ''));   // short name; the notes are in the tooltip
+      o.title = t.name;
+      o.value = t.notes.join(',');
+      if (o.value === cur) { o.selected = true; matched = true; tsel.title = `Tuning: ${t.name}`; }
+      (grp || tsel).appendChild(o);
+    }
+    if (!matched) { const own = h('option', null, C.stringNames().join(' ')); own.value = 'own'; own.selected = true; tsel.prepend(own); }
+    tsel.addEventListener('change', () => { if (tsel.value !== 'own') C.setTuning(tsel.value.split(',').map(Number)); });
+    return tsel;
+  }
+  // Instrument · Tuning · Capo in the title bar of the Chords, Scales and Tab Editors
+  function fillHead(ov) {
+    const box = ov && ov.querySelector('.cl-headctl');
+    if (!box) return;
+    box.textContent = '';
+    const inst = select('Instrument', C.INSTRUMENTS.map((x) => [x.id, x.name]), C.getInstrument(), (v) => C.setInstrument(v));
+    const capo = select('Capo', [['0', 'No Capo'], ...Array.from({ length: 12 }, (_, k) => [String(k + 1), `Capo ${k + 1}`])], String(C.getCapo()), (v) => C.setCapo(+v), 'cl-capo-sel');
+    box.append(inst, tuningSelect(), capo);
+  }
+  window.addEventListener('mygc:tuning-changed', () => {
+    document.querySelectorAll('.cl-overlay').forEach((ov) => { if (!ov.hidden) fillHead(ov); });
+  });
+  window.addEventListener('mygc:tuning-changed', () => {
+    if (overlay.hidden) return;
+    renderSetup();
+    showChord(selected);
+  });
+
+  // ---------------------------------------------------------------------------
+  // A shape as tab: the thinnest string on top, the thickest at the bottom, the
+  // chord's frets stacked in one column (played together), X = don't play.
+  // ---------------------------------------------------------------------------
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs, parent) { const n = document.createElementNS(SVGNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+  const chordTab = (v, name) => C.tabSvg(v, name);
+
+  // What kind of shape it is (the first one is the usual one)
+  function kindOf(v, i) {
+    if (v.custom) return 'Yours';
+    if (i === 0) return 'Usual';
+    const fr = v.frets.filter((f) => f >= 0);
+    const sounded = fr.length;
+    const fretted = v.frets.filter((f) => f > 0);
+    const opens = v.frets.some((f) => f === 0);
+    const low = v.frets.findIndex((f) => f >= 0);
+    const n = v.frets.length;
+    if (sounded === 3) return '3 notes';
+    if (opens && fretted.length && Math.max(...fretted) <= 4) return 'Open';
+    if (n === 6 && low === 0) return 'Barre, 6th string';
+    if (n === 6 && low === 1) return 'Barre, 5th string';
+    return '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // A chord: name, notes and formula, then every shape
+  // ---------------------------------------------------------------------------
+  function showChord(name) {
+    detail.textContent = '';
+    if (!name) return;
+    selected = name;
+    results.querySelectorAll('.cl-item').forEach((b) => b.classList.toggle('on', b.dataset.name === name));
+    const ch = C.parseChord(name);
+    const m = /^([A-G])(#|b)?/.exec(name);
+    const suffix = m ? name.slice(m[0].length).replace(/\/.*$/, '') : '';
+    const type = TYPES.find((t) => t.s === suffix) || (ch ? TYPES.find((t) => t.s === ch.type) : null);
+    if (m && ROOTS.includes(m[0]) && m[0] !== root) { root = m[0]; renderSetup(); renderResults(); }
+    const head = h('div', 'cl-chordhead');
+    const isMine = !ch && C.customs().some((c) => c.name === name);
+    head.append(h('span', 'cl-chordname' + (isMine ? ' custom' : ''), pretty(name) + (type && m ? ` · ${pretty(m[0])} ${type.name.charAt(0).toLowerCase() + type.name.slice(1)}` : isMine ? ' · custom chord' : '')));
+    detail.appendChild(head);
+    const list = C.voicings(name);
+    if (!list.length) { detail.appendChild(h('p', 'cl-none', 'No playable shapes in this tuning.')); return; }
+    const chosen = C.defaultIdx(name);
+    const view = C.getView();
+    const grid = h('div', 'cl-cards' + (view === 'tab' ? ' tab' : ''));
+    list.forEach((v, i) => {
+      const card = h('div', 'cl-card' + (i === chosen ? ' on' : '') + (v.custom ? ' custom' : ''));
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.title = v.custom ? 'Custom Chord' : '';
+      card.appendChild(h('span', 'cl-card-name', pretty(name)));
+      if (view === 'tab') card.appendChild(chordTab(v, name));
+      else card.appendChild(C.diagram(v, name));
+      card.appendChild(h('span', 'cl-card-sig', C.signature(v)));
+      card.appendChild(h('span', 'cl-card-kind', kindOf(v, i)));
+      if (i === chosen) card.appendChild(cardActions(name, v, i));
+      const pick = () => {
+        insertAtCaret(name);
+        if (i !== chosen) C.setDefault(name, i);
+        if (once) { close(); return; }
+        if (i !== chosen) showChord(name);
+      };
+      card.addEventListener('click', (e) => { if (!e.target.closest('.cl-act')) pick(); });
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      grid.appendChild(card);
+    });
+    detail.appendChild(grid);
+  }
+  // Clicking a chord puts its name at the cursor in the notes (once per chord
+  // each time the window is open), as chord text, followed by a space.
+  function insertAtCaret(name) {
+    if (!caret || inserted.has(name) || !editorEl.contains(caret.commonAncestorContainer)) return;
+    inserted.add(name);
+    editorEl.focus({ preventScroll: true });
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    document.execCommand('insertText', false, `${name} `);
+    caret = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    E.toast('Chord Inserted');
+  }
+
+  // Buttons on the chosen card: Insert (into this song's Chords), Edit, Delete (custom only)
+  const ICONS = {
+    insert: '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>',
+    edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+    del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  };
+  function cardActions(name, v, i) {
+    const row = h('div', 'cl-acts');
+    const btn = (kind, title, fn) => {
+      const b = h('button', `cl-act ${kind}`);
+      b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+      b.innerHTML = ICONS[kind];
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      row.appendChild(b);
+    };
+    btn('insert', 'Insert Into The Chords Panel', () => { C.addToToolbox(name, i); E.toast(`${pretty(name)} added to Chords`); });
+    btn('edit', v.custom ? 'Edit This Custom Chord' : 'Customize (Makes A Custom Copy)', () => openEditor(name, v));
+    if (v.custom) btn('del', 'Delete This Custom Chord', async () => {
+      await C.deleteCustom(v.custom);
+      E.toast(`Deleted custom ${pretty(name)}`);
+      renderResults();
+      showChord(C.voicings(name).length ? name : (C.parseChord(name) ? name : null));
+    });
+    return row;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chord editor: change the chosen shape or build your own. The library chord
+  // is never changed; Save keeps it as a custom chord (Mine).
+  //   click a fret: add a finger · again: next finger number · after 4: remove
+  //   above the nut: open ○ / don't play ×
+  // ---------------------------------------------------------------------------
+  let ed = null;
+  function openEditor(name, v) {
+    const ch = C.parseChord(name);
+    const custom = v && v.custom ? C.customs().find((c) => c.id === v.custom) : null;
+    const n = C.getTuning().length;
+    const fretted = v ? v.frets.filter((f) => f > 0) : [];
+    ed = {
+      id: custom ? custom.id : null,
+      from: name,
+      name: custom ? custom.name : `${name}__Custom`,
+      frets: v ? v.frets.slice() : new Array(n).fill(-1),
+      fingers: v ? v.fingers.slice() : new Array(n).fill(0),
+      root: custom && custom.root != null ? custom.root : ch ? ch.root : (v && v.root != null ? v.root : null),
+      base: Math.min(MAX_FRET - 4, fretted.length && Math.max(...fretted) > 5 ? Math.min(...fretted) : 1),
+    };
+    drawEditor();
+  }
+  const MAX_FRET = 12;
+  function drawEditor() {
+    renderSetup();                                   // Diagrams/Tabs are off while editing
+    detail.textContent = '';
+    const head = h('div', 'cl-chordhead');
+    head.append(h('span', 'cl-chordname', ed.id ? 'Edit custom chord' : `Customize ${pretty(ed.from)}`));
+    detail.appendChild(head);
+    detail.appendChild(h('div', 'cl-sub', ed.id ? 'Note: Changes are saved to this custom chord.' : 'Note: The original chord will not be overwritten.'));
+    const nameRow = h('div', 'cl-namerow');
+    const input = h('input', 'cl-name');
+    input.maxLength = 20; input.spellcheck = false; input.value = ed.name;
+    input.setAttribute('aria-label', 'Chord Name (One Word)');
+    input.title = 'Chord Name (One Word)';
+    input.addEventListener('input', () => { ed.name = input.value.replace(/\s+/g, ''); if (input.value !== ed.name) input.value = ed.name; });
+    const fretSel = select('Fret', Array.from({ length: MAX_FRET - 4 }, (_, k) => [String(k + 1), String(k + 1)]), String(ed.base), (val) => { ed.base = +val; refresh(); });
+    nameRow.append(input, h('span', 'cl-lbl', 'Fret'), fretSel);
+    detail.appendChild(nameRow);
+
+    // Diagram and tab side by side; change either one and the other follows.
+    const row = h('div', 'cl-edrow');
+    const gridBox = h('div');
+    const side = h('div', 'cl-edside');
+    const tabBox = tabEditor(() => refresh(true));
+    const sig = h('span', 'cl-card-sig');
+    const hint = h('span', 'cl-hint');
+    side.append(tabBox, sig, hint);
+    row.append(gridBox, side);
+    detail.appendChild(row);
+    const help = h('div', 'cl-hint cl-help');
+    help.append(h('div', null, 'Diagram: click a fret for finger 1, again for 2, 3, 4, then off. Above the nut: ○ / ×.'), h('div', null, 'Tab: type a fret, or x for a string not played.'));
+    detail.appendChild(help);
+    const msg = h('div', 'cl-warn');
+    const acts = h('div', 'cl-actions');
+    const save = h('button', 'cl-btn primary', 'Save');
+    save.addEventListener('click', async () => {
+      try {
+        const c = await C.addCustom({ id: ed.id, name: ed.name, frets: ed.frets, fingers: ed.fingers, tuning: C.getTuning(), root: ed.root });
+        ed = null;
+        renderSetup();
+        renderResults();
+        const list = C.voicings(c.name);
+        C.setDefault(c.name, Math.max(0, list.findIndex((x) => x.custom === c.id)));
+        showChord(c.name);
+        E.toast(`Saved custom ${pretty(c.name)}`);
+      } catch (e) { msg.textContent = e.message; }
+    });
+    const cancel = h('button', 'cl-btn', 'Cancel');
+    cancel.addEventListener('click', () => { const back = ed.from; ed = null; renderSetup(); showChord(back); });
+    acts.append(save, cancel);
+    detail.append(acts, msg);
+
+    function refresh(fromTab) {
+      // keep the shown frets around the notes you placed
+      const fr = ed.frets.filter((f) => f > 0);
+      if (fr.length && (Math.min(...fr) < ed.base || Math.max(...fr) > ed.base + 4)) {
+        ed.base = Math.max(1, Math.min(MAX_FRET - 4, Math.max(...fr) > 5 ? Math.min(...fr) : 1));
+        fretSel.value = String(ed.base);
+      }
+      gridBox.textContent = '';
+      gridBox.appendChild(editGrid(() => refresh()));
+      if (!fromTab) tabBox.update();
+      const v = { frets: ed.frets, fingers: ed.fingers, root: ed.root };
+      sig.textContent = C.signature(v);
+      const guess = C.nameFor ? C.nameFor(ed.frets) : '';
+      hint.textContent = guess ? `Sounds like ${pretty(guess)}` : '';
+    }
+    refresh();
+    input.focus();
+  }
+
+  // Tab you can type in: thinnest string on top; a fret number, or x / blank = not played.
+  function tabEditor(onChange) {
+    const t = C.getTuning(), names = C.stringNames(t), n = ed.frets.length;
+    const box = h('div', 'cl-tabedit');
+    const inputs = [];
+    for (let r = 0; r < n; r++) {
+      const i = n - 1 - r;
+      const line = h('div', 'cl-tabline');
+      line.append(h('span', 'cl-tabname', names[i] || ''));
+      const lane = h('span', 'cl-tablane');
+      const inp = h('input', 'cl-tabin');
+      inp.maxLength = 2;
+      inp.title = `${names[i]} String: Fret, Or X`;
+      inp.setAttribute('aria-label', `${names[i]} string fret`);
+      inp.addEventListener('input', () => {
+        const val = inp.value.trim().toLowerCase();
+        if (val === '' || val === 'x') { ed.frets[i] = -1; ed.fingers[i] = 0; }
+        else if (/^\d{1,2}$/.test(val) && +val <= MAX_FRET) {
+          if (ed.frets[i] !== +val) { ed.frets[i] = +val; ed.fingers[i] = +val > 0 ? (ed.fingers[i] || 1) : 0; }
+        } else { inp.classList.add('bad'); return; }
+        inp.classList.remove('bad');
+        onChange();
+      });
+      inp.addEventListener('blur', () => box.update());
+      lane.appendChild(inp);
+      line.appendChild(lane);
+      box.appendChild(line);
+      inputs[i] = inp;
+    }
+    box.update = () => inputs.forEach((inp, i) => { if (document.activeElement !== inp) { inp.value = ed.frets[i] < 0 ? 'x' : String(ed.frets[i]); inp.classList.remove('bad'); } });
+    box.update();
+    return box;
+  }
+
+  // The clickable chord diagram for the editor.
+  function editGrid(onChange) {
+    const n = ed.frets.length, rows = 5, gap = 26, fh = 30, left = 34, top = 30;
+    const W = left * 2 + gap * (n - 1), H = top + rows * fh + 14;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'cl-edgrid', style: `width:${W}px` });
+    const t = C.getTuning(), names = C.stringNames(t);
+    for (let i = 0; i < n; i++) sv('line', { x1: left + i * gap, y1: top, x2: left + i * gap, y2: top + rows * fh, class: 'cl-ed-line' }, svg);
+    for (let r = 0; r <= rows; r++) sv('line', { x1: left, y1: top + r * fh, x2: left + gap * (n - 1), y2: top + r * fh, class: r === 0 && ed.base === 1 ? 'cl-ed-nut' : 'cl-ed-line' }, svg);
+    if (ed.base > 1) { const tx = sv('text', { x: left - 10, y: top + fh / 2 + 4, 'text-anchor': 'end', class: 'cl-ed-base' }, svg); tx.textContent = String(ed.base); }
+    for (let i = 0; i < n; i++) {
+      const x = left + i * gap;
+      const nm = sv('text', { x, y: H - 1, 'text-anchor': 'middle', class: 'cl-ed-str' }, svg); nm.textContent = names[i] || '';
+      const f = ed.frets[i];
+      const isRoot = (ff) => ed.root != null && (t[i] + ff) % 12 === ed.root;
+      if (f < 0) { const tx = sv('text', { x, y: top - 9, 'text-anchor': 'middle', class: 'cl-ed-x' }, svg); tx.textContent = '×'; }
+      else if (f === 0) sv('circle', { cx: x, cy: top - 13, r: 6, class: isRoot(0) ? 'cl-ed-open root' : 'cl-ed-open' }, svg);
+      else if (f >= ed.base && f < ed.base + rows) {
+        const y = top + (f - ed.base + 0.5) * fh;
+        sv('circle', { cx: x, cy: y, r: 11, class: isRoot(f) ? 'cl-ed-dot root' : 'cl-ed-dot' }, svg);
+        if (ed.fingers[i]) { const tx = sv('text', { x, y: y + 4.5, 'text-anchor': 'middle', class: 'cl-ed-fing' }, svg); tx.textContent = String(ed.fingers[i]); }
+      }
+    }
+    svg.addEventListener('click', (e) => {
+      const box = svg.getBoundingClientRect();
+      const px = (e.clientX - box.left) * (W / box.width), py = (e.clientY - box.top) * (H / box.height);
+      const i = Math.round((px - left) / gap);
+      if (i < 0 || i >= n) return;
+      if (py < top) { ed.frets[i] = ed.frets[i] === 0 ? -1 : 0; ed.fingers[i] = 0; onChange(); return; }
+      const r = Math.floor((py - top) / fh);
+      if (r < 0 || r >= rows) return;
+      const fret = ed.base + r;
+      if (fret > MAX_FRET) return;
+      if (ed.frets[i] !== fret) { ed.frets[i] = fret; ed.fingers[i] = 1; }
+      else if (ed.fingers[i] < 4) ed.fingers[i] += 1;
+      else { ed.frets[i] = -1; ed.fingers[i] = 0; }
+      onChange();
+    });
+    return svg;
+  }
+
+  window.addEventListener('mygc:chords-changed', () => { if (!overlay.hidden) renderResults(); });
+  window.addEventListener('mygc:chordview', () => { if (!overlay.hidden) { renderSetup(); if (!ed) showChord(selected); } });
+
+  document.getElementById('chordEditorBtn').addEventListener('click', open);
+  window.FretChordLib = { open, close, showChord, select, tuningSelect, fillHead };
+})();

@@ -1,0 +1,688 @@
+// My YouTube Guitar Companion content script (YouTube pages).
+// Shows the docked editor as a panel on the right side of the page and
+// narrows the page so the video isn't covered. No Chrome side panel is used.
+(() => {
+  // After My YouTube Guitar Companion is updated or reloaded, an old copy of this script stays in
+  // open YouTube tabs, disconnected. A fresh copy always takes over from it
+  // (an "already loaded" flag would let the dead copy block the new one).
+  document.dispatchEvent(new CustomEvent('mygc:replace'));
+
+  const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
+  const DEFAULT_WIDTH = 450;
+  const MIN_WIDTH = 340;
+  const MAX_WIDTH = 900;
+  const ROOT_CLASS = 'mygc-docked';
+
+  let host = null;     // panel container
+  let frame = null;    // iframe with the editor
+  let width = DEFAULT_WIDTH;
+  let lastSentKey = null;
+
+  // ----- Video detection -----------------------------------------------------
+  function currentVideoId() {
+    const u = new URL(location.href);
+    if (u.pathname === '/watch') return u.searchParams.get('v');
+    const m = u.pathname.match(/^\/(shorts|live)\/([\w-]{6,})/);
+    return m ? m[2] : null;
+  }
+  function currentTitle() {
+    const h1 = document.querySelector('ytd-watch-metadata #title h1, h1.ytd-watch-metadata, #title h1');
+    const t = (h1 && h1.textContent.trim()) || document.title || '';
+    return t.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube\s*$/, '').trim();
+  }
+  function sendVideo(force) {
+    if (!frame || !frame.contentWindow) return;
+    const videoId = currentVideoId();
+    const key = videoId || '';
+    if (!force && key === lastSentKey) return;
+    lastSentKey = key;
+    frame.contentWindow.postMessage({ mygc: 'video', videoId, title: currentTitle() }, EXT_ORIGIN);
+  }
+  // YouTube is a single-page app: listen for its navigation event, with a
+  // light URL check as a backup.
+  document.addEventListener('yt-navigate-finish', () => sendVideo(false));
+  let lastHref = location.href;
+  let loopVideoId = currentVideoId();
+  const mainTimer = setInterval(() => {
+    if (!extensionAlive()) return removeEverything();
+    if (location.href === lastHref) return;
+    lastHref = location.href;
+    sendVideo(false);
+    const id = currentVideoId();          // a new video stops any loop and resets the speed
+    if (id !== loopVideoId) { loopVideoId = id; loop.reset(); }
+  }, 1000);
+
+  // ----- When My YouTube Guitar Companion is removed, disabled or updated -----------------------
+  // Chrome doesn't take out what an extension already put into an open page,
+  // so this copy cleans up after itself: panel, page width, speed lock, speed.
+  let gone = false;
+  function extensionAlive() {
+    try { return !!(chrome.runtime && chrome.runtime.id); } catch (_) { return false; }
+  }
+  function removeEverything(replaced = false) {
+    if (gone) return;
+    gone = true;
+    document.removeEventListener('mygc:replace', onReplaced);
+    clearInterval(mainTimer);
+    try { loop.reset(); } catch (_) {}                    // releases the speed lock, speed back to 100%
+    if (host) { host.remove(); host = null; frame = null; }
+    const root = document.documentElement;
+    root.classList.remove(ROOT_CLASS);
+    root.style.removeProperty('--mygc-width');
+    const style = document.getElementById('mygc-style');
+    if (style) style.remove();
+    document.querySelectorAll('[data-mygc-main]').forEach((v) => v.removeAttribute('data-mygc-main'));
+    // switch off page-bridge.js, unless a fresh copy is taking over (it uses the bridge)
+    if (!replaced) window.postMessage({ source: 'mygc', type: 'teardown' }, location.origin);
+    window.dispatchEvent(new Event('resize'));
+  }
+  const onReplaced = () => removeEverything(true);
+  document.addEventListener('mygc:replace', onReplaced);
+
+  // ----- Page layout ---------------------------------------------------------
+  function ensureStyle() {
+    if (document.getElementById('mygc-style')) return;
+    const style = document.createElement('style');
+    style.id = 'mygc-style';
+    style.textContent = `
+      html.${ROOT_CLASS} { width: calc(100% - var(--mygc-width)) !important; min-width: 0 !important; }
+      html.${ROOT_CLASS} #masthead-container,
+      html.${ROOT_CLASS} ytd-masthead { width: calc(100% - var(--mygc-width)) !important; }
+      #mygc-dock {
+        position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important;
+        width: var(--mygc-width) !important; z-index: 2147483000 !important;
+        display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
+        box-shadow: -1px 0 0 rgba(128,128,128,.28), -6px 0 18px rgba(0,0,0,.10) !important;
+        background: transparent !important;
+      }
+      #mygc-dock > iframe {
+        display: block !important; width: 100% !important; height: 100% !important;
+        border: 0 !important; margin: 0 !important; color-scheme: normal;
+      }
+      #mygc-dock > .mygc-resize {
+        position: absolute !important; left: -4px; top: 0; bottom: 0; width: 8px;
+        cursor: col-resize; z-index: 1; background: transparent;
+      }
+      #mygc-dock > .mygc-resize:hover,
+      #mygc-dock.mygc-resizing > .mygc-resize { background: rgba(59,111,216,.35); }
+      #mygc-dock.mygc-resizing > iframe { pointer-events: none !important; }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function applyWidth() {
+    document.documentElement.style.setProperty('--mygc-width', `${width}px`);
+  }
+
+  // Let YouTube recompute the player size after the page width changes.
+  function nudgeLayout() {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 250);
+  }
+
+  // ----- Show / hide ---------------------------------------------------------
+  async function show() {
+    if (host || gone) return;
+    try {
+      const { dockWidth } = await chrome.storage.local.get('dockWidth');
+      if (Number(dockWidth)) width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Number(dockWidth)));
+    } catch (_) {}
+    if (host) return;
+    ensureStyle();
+    applyWidth();
+
+    host = document.createElement('div');
+    host.id = 'mygc-dock';
+    const handle = document.createElement('div');
+    handle.className = 'mygc-resize';
+    handle.title = 'Drag to resize';
+    frame = document.createElement('iframe');
+    frame.src = chrome.runtime.getURL('editor.html?mode=docked');
+    frame.allow = 'clipboard-read; clipboard-write; autoplay';   // autoplay: the metronome's sound
+    host.append(handle, frame);
+    document.documentElement.appendChild(host);
+    document.documentElement.classList.add(ROOT_CLASS);
+    lastSentKey = null;
+    setupResize(handle);
+    nudgeLayout();
+  }
+
+  function hide(resetPlayer = true) {
+    if (!host) return;
+    if (resetPlayer) loop.reset();
+    host.remove();
+    host = null;
+    frame = null;
+    document.documentElement.classList.remove(ROOT_CLASS);
+    nudgeLayout();
+  }
+
+  function setupResize(handle) {
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      host.classList.add('mygc-resizing');
+      const move = (ev) => {
+        width = Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - ev.clientX)));
+        applyWidth();
+      };
+      const up = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        if (host) host.classList.remove('mygc-resizing');
+        if (extensionAlive()) chrome.storage.local.set({ dockWidth: width });
+        nudgeLayout();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
+  }
+
+  // ----- Loop engine ---------------------------------------------------------
+  // Runs next to the <video> so loop points are hit accurately.
+  // Commands come from the editor; status is streamed back while the editor's
+  // Loops panel is open (it sends "hello" every couple of seconds).
+  let statusTarget = 'frame';   // 'frame' (docked iframe) or 'runtime' (editor window)
+  const loop = (() => {
+    const MIN_RATE = 0.07, MAX_RATE = 5;
+    let cfg = null;             // { a, b, on, speed, pause, rampOn, rampFrom, rampTo, rampStep }
+    let prevSig = null;         // speed settings last applied
+    let rampStarted = false;    // a loop run is under way (resumes after a pause)
+    let rate = 1;               // current playback rate (ramps per loop)
+    let iter = 0;               // completed repetitions
+    let waitTimer = null;       // pause between loops
+    let waitUntil = 0;
+    let lastHello = 0;
+    let streamTimer = null;
+    let tickTimer = null;
+    let boundVideo = null;
+
+    const clampRate = (r) => Math.max(MIN_RATE, Math.min(MAX_RATE, r));
+    // The main video is the biggest player video on the page (YouTube also keeps
+    // small/hidden hover-preview players around). It's marked for page-bridge.js.
+    // Hover previews are never picked while there's any other player video.
+    const PREVIEW = 'ytd-video-preview, #video-preview, #inline-preview-player';
+    let mainVideo = null;
+    function video() {
+      let best = null, score = -1;
+      document.querySelectorAll('#movie_player video, video.html5-main-video').forEach((v) => {
+        const r = v.getBoundingClientRect();
+        const sc = v.closest(PREVIEW) ? 0 : 1 + r.width * r.height;
+        if (sc > score) { score = sc; best = v; }
+      });
+      if (!best) best = document.querySelector('video');
+      if (best !== mainVideo) {
+        if (mainVideo) mainVideo.removeAttribute('data-mygc-main');
+        mainVideo = best;
+      }
+      if (best && !best.hasAttribute('data-mygc-main')) best.setAttribute('data-mygc-main', '');
+      return best;
+    }
+    const hasLoop = () => cfg && cfg.a != null && cfg.b != null && cfg.b > cfg.a;
+    const looping = () => hasLoop() && cfg.on;
+
+    function clearWait() {
+      clearTimeout(waitTimer);
+      waitTimer = null;
+      waitUntil = 0;
+    }
+
+    function status() {
+      const v = video();
+      return {
+        t: v ? v.currentTime : 0,
+        d: v && isFinite(v.duration) ? v.duration : 0,
+        paused: v ? v.paused && !waitTimer : true,
+        waiting: !!waitTimer,
+        waitLeft: waitTimer ? Math.max(0, (waitUntil - Date.now()) / 1000) : 0,
+        rate: waitTimer ? rate : (v ? v.playbackRate : 1),
+        iter,
+        conflict: Date.now() - conflictAt < 6000,
+        // your Guitar Playa companion's panel, if that's what is holding the speed
+        other: document.getElementById('yt-guitar-companion-host') ? 'Guitar Playa Companion' : '',
+        videoId: currentVideoId(),
+        at: Date.now(),
+      };
+    }
+
+    function send() {
+      if (gone) return;
+      const s = status();
+      if (statusTarget === 'frame') {
+        if (frame && frame.contentWindow) frame.contentWindow.postMessage({ mygc: 'status', status: s }, EXT_ORIGIN);
+      } else {
+        chrome.runtime.sendMessage({ type: 'mygc:status', status: s }).catch(() => {});
+      }
+    }
+
+    function streaming() {
+      if (streamTimer) return;
+      streamTimer = setInterval(() => {
+        if (Date.now() - lastHello > 5000) { clearInterval(streamTimer); streamTimer = null; return; }
+        send();
+      }, 200);
+    }
+
+    // ----- Speed -----
+    // page-bridge.js (in YouTube's page) applies and holds the speed, so
+    // YouTube can't keep resetting it. Pitch is preserved.
+    // ----- Speed (pitch preserved) -----
+    // page-bridge.js (in YouTube's page) locks the main video at our speed. We also
+    // set it directly here when that lock isn't answering, and re-check every second.
+    let desired = null;          // speed My YouTube Guitar Companion wants; null = YouTube decides
+    let bridgeRate = null;
+    let lastPong = 0;
+    let speedTimer = null;
+    const isAd = () => !!document.querySelector('#movie_player.ad-showing');
+    const lockActive = () => Date.now() - lastPong < 5000;
+    const toPage = (msg) => window.postMessage({ source: 'mygc', ...msg }, location.origin);
+    let conflictAt = 0;            // something else keeps changing the speed
+    window.addEventListener('message', (e) => {
+      if (e.source !== window || !e.data || e.data.source !== 'mygc-page') return;
+      if (e.data.type === 'pong') lastPong = Date.now();
+      else if (e.data.type === 'conflict') conflictAt = Date.now();
+    });
+    function syncBridge(force) {
+      const want = desired === null ? 0 : desired;
+      if (!force && want === bridgeRate) return;
+      bridgeRate = want;
+      toPage({ type: 'force-rate', rate: want });
+    }
+    function apply(v) {
+      syncBridge(false);
+      if (desired === null || !v || isAd()) return;
+      if (lockActive()) return;                      // the page-side lock is holding it
+      if (Date.now() - conflictAt < 6000) return;    // something else holds the speed: don't fight
+      syncBridge(true);                              // not answering: (re)arm it
+      if (!v.preservesPitch) v.preservesPitch = true; // fallback if that lock isn't running
+      if (Math.abs(v.playbackRate - desired) > 0.001) v.playbackRate = desired;
+    }
+    function setRate(v, r) {
+      rate = r;
+      desired = r;
+      syncBridge(true);
+      apply(v);
+      if (!speedTimer) {
+        toPage({ type: 'ping' });
+        speedTimer = setInterval(() => {               // catch-all (also restores the speed after ads)
+          if (desired === null) { clearInterval(speedTimer); speedTimer = null; return; }
+          toPage({ type: 'ping' });
+          if (!isAd()) apply(video());
+        }, 1000);
+      }
+    }
+    function release(v) {
+      desired = null;
+      rate = 1;
+      syncBridge(true);                              // releases the page-side lock
+      if (v && !isAd() && Math.abs(v.playbackRate - 1) > 0.001) v.playbackRate = 1;
+    }
+
+    function bindVideo() {
+      const v = video();
+      if (!v || v === boundVideo) return v;
+      boundVideo = v;
+      ['play', 'pause', 'seeked', 'ratechange'].forEach((ev) => v.addEventListener(ev, () => { if (Date.now() - lastHello < 5000) send(); }));
+      v.addEventListener('play', ensureTick);
+      return v;
+    }
+
+    // Watches for the end of the loop (B) only while a loop is playing.
+    function ensureTick() {
+      if (tickTimer || !looping()) return;
+      tickTimer = setInterval(tick, 25);
+    }
+    function stopTick() { clearInterval(tickTimer); tickTimer = null; }
+
+    function tick() {
+      const v = boundVideo;
+      if (!v || !looping()) return stopTick();
+      if (waitTimer) return;
+      if (v.paused) return stopTick();
+      if (v.currentTime >= cfg.b - 0.02) repeat(v);
+    }
+
+    // Speed the loop starts at: "Each loop" From, or the normal Speed.
+    // Speed is the speed. "Each loop" only takes over while a loop is repeating.
+    const ramping = () => looping() && cfg.rampOn;
+    const speedOn = () => !!cfg && cfg.speedOn !== false;
+    // Speed off (and no Increment running): My YouTube Guitar Companion leaves the speed alone.
+    const controlling = () => ramping() || speedOn();
+    const startRate = () => clampRate(((cfg && (ramping() ? cfg.rampFrom : (speedOn() ? cfg.speed : 100))) || 100) / 100);
+    function applyStart(v) {
+      if (controlling()) setRate(v, rate);
+      else if (desired !== null) release(v);
+    }
+    // One step from the current speed toward "To", never past it
+    // (e.g. 95% + 10% → 100%, not 105%).
+    function nextRampRate(r) {
+      const to = clampRate(cfg.rampTo / 100);
+      const step = Math.abs(cfg.rampStep || 0) / 100;
+      if (!step) return r;
+      if (Math.abs(r - to) < 0.001) return cfg.rampRepeat ? clampRate(cfg.rampFrom / 100) : r;  // goal reached
+      const next = r < to ? Math.min(to, r + step) : Math.max(to, r - step);
+      return Math.round(next * 100) / 100;
+    }
+
+    function repeat(v) {
+      iter++;
+      if (ramping()) rate = nextRampRate(rate);
+      v.currentTime = cfg.a;
+      if (cfg.pause > 0) {
+        v.pause();
+        waitUntil = Date.now() + cfg.pause * 1000;
+        waitTimer = setTimeout(() => {
+          waitTimer = null;
+          waitUntil = 0;
+          applyStart(v);
+          v.play().catch(() => {});
+          ensureTick();
+          send();
+        }, cfg.pause * 1000);
+      } else {
+        applyStart(v);
+      }
+      send();
+    }
+
+    function command(cmd) {
+      const v = bindVideo();
+      switch (cmd.type) {
+        case 'hello':
+          lastHello = Date.now();
+          streaming();
+          send();
+          break;
+        case 'config': {
+          cfg = cmd.loop || null;
+          // The panel's speed is what plays. Changing Speed or the Each-loop
+          // settings starts the speed over.
+          if (cfg) {
+            const sig = [cfg.speed, cfg.speedOn, ramping(), cfg.rampFrom, cfg.rampTo, cfg.rampStep, cfg.a, cfg.b].join();
+            if (sig !== prevSig) { rate = startRate(); iter = 0; rampStarted = false; }
+            prevSig = sig;
+            applyStart(v);
+          }
+          if (cfg) ensureTick();
+          send();
+          break;
+        }
+        case 'play': {
+          if (!v) break;
+          if (cmd.loop) cfg = cmd.loop;
+          clearWait();
+          if (cmd.restart) rampStarted = false;     // play the loop from the start (loop 1, first speed)
+          // A paused loop carries on where it stopped (same loop count, same speed).
+          if (!(looping() && rampStarted)) { iter = 0; rate = startRate(); }
+          rampStarted = looping();
+          const outside = looping() && (cmd.restart || v.currentTime < cfg.a - 0.05 || v.currentTime >= cfg.b - 0.05);
+          if (outside) v.currentTime = cfg.a;
+          applyStart(v);
+          // Delay happens before every loop, the first one too.
+          if (looping() && cfg.pause > 0 && (outside || Math.abs(v.currentTime - cfg.a) < 0.1)) {
+            v.pause();
+            waitUntil = Date.now() + cfg.pause * 1000;
+            waitTimer = setTimeout(() => {
+              waitTimer = null;
+              waitUntil = 0;
+              applyStart(v);
+              v.play().catch(() => {});
+              ensureTick();
+              send();
+            }, cfg.pause * 1000);
+          } else {
+            v.play().catch(() => {});
+            ensureTick();
+          }
+          send();
+          break;
+        }
+        case 'pause':
+          clearWait();
+          if (v) v.pause();
+          send();
+          break;
+        case 'seek':
+          if (v && isFinite(cmd.t)) { v.currentTime = Math.max(0, cmd.t); send(); }
+          break;
+        case 'reset':
+          reset();
+          break;
+        case 'goto':                    // open a saved video (Videos list)
+          if (/^[\w-]{6,20}$/.test(cmd.id || '')) location.assign(`https://www.youtube.com/watch?v=${cmd.id}`);
+          break;
+      }
+    }
+
+    function reset() {
+      clearWait();
+      cfg = null;
+      prevSig = null;
+      rampStarted = false;
+      iter = 0;
+      stopTick();
+      release(video());
+    }
+
+    return { command, reset, send, video };
+  })();
+
+  // ----- Tempo (Metronome ▸ Guess) -------------------------------------------
+  // Listens to the video's own sound for a few seconds (a copy of it from
+  // captureStream, so what you hear isn't changed), marks where notes and drum
+  // hits start in three bands (bass, middle, cymbals), and finds the beat that
+  // lines up with them best. Nothing is recorded or sent anywhere.
+  const tempo = (() => {
+    let job = null;
+
+    // How strongly the notes repeat every `lag` frames, for every lag.
+    function estimate(env, fps) {
+      const n = env.length;
+      if (n < fps * 4) return null;
+      // Take away the slowly changing loudness, keep only the rises.
+      const half = Math.max(1, Math.round(fps * 0.25));
+      const pre = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + env[i];
+      const x = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const lo = Math.max(0, i - half), hi = Math.min(n, i + half + 1);
+        x[i] = Math.max(0, env[i] - (pre[hi] - pre[lo]) / (hi - lo));
+      }
+      // Soften each hit over a few frames (~20 ms) so small timing wobbles still line up.
+      const K = [1, 3, 5, 6, 5, 3, 1], kh = 3, ks = 24;
+      const xs = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = -kh; j <= kh; j++) { const q = i + j; if (q >= 0 && q < n) sum += x[q] * K[j + kh]; }
+        xs[i] = sum / ks;
+      }
+      x.set(xs);
+      const maxLag = Math.min(n - 2, Math.ceil(fps * 60 / 40) * 4 + 2);
+      const ac = new Float64Array(maxLag + 1);
+      for (let l = 0; l <= maxLag; l++) {
+        let sum = 0;
+        for (let i = 0, m = n - l; i < m; i++) sum += x[i] * x[i + l];
+        ac[l] = sum / (n - l);
+      }
+      if (!(ac[0] > 0)) return null;
+      const at = (L) => { const i = Math.floor(L), f = L - i; return i + 1 <= maxLag ? ac[i] * (1 - f) + ac[i + 1] * f : NaN; };
+      // A tempo scores well when the notes repeat after 1, 2, 3 and 4 beats, and
+      // (as in most music) there are notes on the half beats too. The half beats
+      // keep it from settling on 2/3 or 2/5 of the real tempo.
+      const W = [[0.5, 0.5], [1, 1], [2, 0.6], [3, 0.4], [4, 0.3]];
+      const raw = (bpm) => {
+        const L = (fps * 60) / bpm;
+        let s = 0, w = 0;
+        W.forEach(([k, wk]) => { const v = at(L * k); if (!Number.isNaN(v)) { s += wk * v; w += wk; } });
+        return w ? s / w / ac[0] : 0;
+      };
+      // Most songs sit around 120 BPM: a gentle preference for that, to choose between half and double.
+      const prior = (bpm) => Math.exp(-0.5 * (Math.log2(bpm / 120) / 1.1) ** 2);
+      let best = 0, bestScore = -1, total = 0, count = 0;
+      for (let b = 40; b <= 240; b += 0.5) {
+        const sc = raw(b) * prior(b);
+        total += sc; count++;
+        if (sc > bestScore) { bestScore = sc; best = b; }
+      }
+      // Fine-tune around the winner.
+      let fine = best, fineScore = -1;
+      for (let b = best - 1.5; b <= best + 1.5; b += 0.02) {
+        const sc = raw(b);
+        if (sc > fineScore) { fineScore = sc; fine = b; }
+      }
+      const confidence = Math.max(0, Math.min(1, (bestScore / (total / count) - 1) / 2));
+      const alts = [fine / 2, fine * 2, (fine * 2) / 3, (fine * 3) / 2]
+        .filter((b) => b >= 30 && b <= 300)
+        .map((b) => ({ bpm: b, score: raw(b) / Math.max(1e-9, raw(fine)) }))
+        .filter((a) => a.score > 0.6)
+        .sort((p, q) => q.score - p.score);
+      return { bpm: fine, confidence, alts };
+    }
+
+    function cancel() { if (job) job.cancelled = true; }
+
+    async function guess(secs) {
+      if (job) return { ok: false, reason: 'busy' };
+      secs = Math.max(6, Math.min(40, Number(secs) || 15));
+      const v = loop.video();
+      if (!v) return { ok: false, reason: 'novideo' };
+      const me = (job = { cancelled: false });
+      const isAd = () => !!document.querySelector('#movie_player.ad-showing');
+      let ctx = null, stream = null, startedIt = false;
+      try {
+        if (typeof v.captureStream !== 'function') return { ok: false, reason: 'noaudio' };
+        if (v.paused && !isAd()) { startedIt = true; await v.play().catch(() => {}); }
+        stream = v.captureStream();
+        for (let i = 0; i < 20 && !stream.getAudioTracks().length; i++) await new Promise((r) => setTimeout(r, 100));
+        if (!stream.getAudioTracks().length) return { ok: false, reason: 'noaudio' };
+        ctx = new AudioContext();
+        try { await ctx.resume(); } catch (_) {}
+        if (ctx.state !== 'running') return { ok: false, reason: 'audio' };
+
+        const src = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+        const merge = ctx.createChannelMerger(3);
+        const band = (type, f, q, ch) => {
+          const b = ctx.createBiquadFilter();
+          b.type = type; b.frequency.value = f; if (q) b.Q.value = q;
+          src.connect(b); b.connect(merge, 0, ch);
+        };
+        band('lowpass', 180, 0, 0);       // kick, bass
+        band('bandpass', 900, 0.6, 1);    // snare, guitar, voice
+        band('highpass', 5000, 0, 2);     // hi-hats, cymbals
+        const proc = ctx.createScriptProcessor(1024, 3, 1);
+        const mute = ctx.createGain(); mute.gain.value = 0;
+        merge.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+
+        const HOP = 256, fps = ctx.sampleRate / HOP;
+        const want = Math.round(secs * fps);
+        const env = [];
+        const prev = [0, 0, 0];
+        let rateSum = 0, rateN = 0;
+        await new Promise((resolve) => {
+          const giveUp = setTimeout(resolve, (secs * 2 + 8) * 1000);
+          proc.onaudioprocess = (e) => {
+            if (me.cancelled || env.length >= want) { clearTimeout(giveUp); resolve(); return; }
+            if (v.paused || v.seeking || isAd()) return;    // only count what's actually playing
+            const chans = [0, 1, 2].map((c) => e.inputBuffer.getChannelData(c));
+            for (let h = 0; h + HOP <= chans[0].length; h += HOP) {
+              let onset = 0;
+              for (let c = 0; c < 3; c++) {
+                let sq = 0;
+                const d = chans[c];
+                for (let i = h; i < h + HOP; i++) sq += d[i] * d[i];
+                const level = Math.log1p(1000 * Math.sqrt(sq / HOP));
+                onset += Math.max(0, level - prev[c]);
+                prev[c] = level;
+              }
+              env.push(onset);
+            }
+            rateSum += v.playbackRate || 1; rateN++;
+          };
+        });
+        proc.onaudioprocess = null;
+        if (me.cancelled) return { ok: false, reason: 'cancelled' };
+        if (env.length < fps * 4) return { ok: false, reason: 'short' };
+        if (Math.max(...env) < 0.02) return { ok: false, reason: 'silent' };
+        const est = estimate(env, fps);
+        if (!est) return { ok: false, reason: 'short' };
+        // Played slower or faster than normal: give the song's own tempo.
+        const rate = rateN ? rateSum / rateN : 1;
+        return {
+          ok: true,
+          bpm: est.bpm / rate,
+          confidence: est.confidence,
+          alts: est.alts.map((a) => Math.round((a.bpm / rate) * 10) / 10),
+          heard: Math.round(env.length / fps),
+        };
+      } catch (e) {
+        return { ok: false, reason: 'error', message: String(e && e.message || e) };
+      } finally {
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        if (ctx) ctx.close().catch(() => {});
+        if (startedIt && !v.paused) v.pause();
+        job = null;
+      }
+    }
+    return { guess, cancel, estimate };
+  })();
+
+
+  // ----- Captions (Tools ▸ Guess Lyrics) --------------------------------------
+  // page-bridge.js reads them from YouTube's player; this passes them along.
+  const captionJobs = new Map();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'mygc-page' || e.data.type !== 'captions') return;
+    const done = captionJobs.get(e.data.reqId);
+    if (done) { captionJobs.delete(e.data.reqId); done(e.data.result || { ok: false, reason: 'error' }); }
+  });
+  function getCaptions(videoId) {
+    return new Promise((resolve) => {
+      const reqId = Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => { captionJobs.delete(reqId); resolve({ ok: false, reason: 'timeout' }); }, 20000);
+      captionJobs.set(reqId, (r) => { clearTimeout(timer); resolve(r); });
+      window.postMessage({ source: 'mygc', type: 'captions', reqId, videoId: videoId || currentVideoId() }, location.origin);
+    });
+  }
+
+  // ----- Messages ------------------------------------------------------------
+  // From the editor iframe.
+  window.addEventListener('message', (e) => {
+    if (!frame || e.source !== frame.contentWindow || e.origin !== EXT_ORIGIN) return;
+    const d = e.data || {};
+    if (d.mygc === 'ready') sendVideo(true);
+    else if (d.mygc === 'close') hide(true);
+    else if (d.mygc === 'player') { statusTarget = 'frame'; loop.command(d.cmd || {}); }
+    else if (d.mygc === 'tempo' && typeof d.reqId === 'string') {
+      const target = frame.contentWindow;
+      tempo.guess(d.secs).then((result) => target.postMessage({ mygc: 'tempo', reqId: d.reqId, result }, EXT_ORIGIN));
+    }
+    else if (d.mygc === 'tempo-cancel') tempo.cancel();
+    else if (d.mygc === 'captions' && typeof d.reqId === 'string') {
+      const target = frame.contentWindow;
+      getCaptions(d.videoId).then((result) => target.postMessage({ mygc: 'captions', reqId: d.reqId, result }, EXT_ORIGIN));
+    }
+  });
+
+  // From the background script.
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'mygc:captions') {
+      getCaptions(msg.videoId).then(sendResponse);
+      return true;
+    }
+    if (msg.type === 'mygc:tempo') {
+      tempo.guess(msg.secs).then(sendResponse);
+      return true;
+    }
+    if (msg.type === 'mygc:tempoCancel') { tempo.cancel(); sendResponse({ ok: true }); return; }
+    if (msg.type === 'mygc:toggleDock') { host ? hide() : show(); }
+    else if (msg.type === 'mygc:showDock') show();
+    else if (msg.type === 'mygc:hideDock') hide(!msg.keepPlayer);
+    else if (msg.type === 'mygc:ping') { /* just answer */ }
+    else if (msg.type === 'mygc:player') { statusTarget = 'runtime'; loop.command(msg.cmd || {}); }
+    else return;
+    sendResponse({ open: !!host || msg.type === 'mygc:showDock' });
+  });
+})();
