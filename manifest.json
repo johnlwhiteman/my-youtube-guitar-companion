@@ -85,5 +85,5 @@
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://www.youtube.com; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
   },
-  "homepage_url": "https://github.com/johnlwhiteman/fretnotes"
+  "homepage_url": "https://github.com/johnlwhiteman/my-youtube-guitar-companion"
 }

@@ -65,7 +65,7 @@ Notes and loops for guitar and bass players learning songs on YouTube.
 ## Metronome
 
 - Under Loops, and laid out the same way: the arrow at the left (or the word Metronome) shows or hides the controls. The title row, with the **lucky cat** and **On/Off**, always stays; the controls go on the line below.
-- Click the cat (or the On/Off switch) to start or stop it; the cat's paw waves on every beat, and the dots show where you are in the bar (the first beat is red).
+- Click the cat (to the right of the On/Off switch) or the switch to start or stop it; the cat's paw waves on every beat, and the dots show where you are in the bar (the first beat is red).
 - **BPM**: − / + (hold to keep going; Shift: 5 at a time), or type a number from 20 to 300 (↑/↓ change it too).
 - **Tap**: tap along with the song, 4 taps or more. The BPM follows your taps, and while the metronome is on its clicks line up with them. A 2-second pause starts over.
 - **Guess**: My YouTube Guitar Companion listens to the video for about 15 seconds of playing (it starts the video if it's paused, and pauses it again after) and finds the beat. Click it again to stop listening. The message says how sure it is and what else it could be (half or double time is the usual mix-up; the settings menu has **Half time** and **Double time**). It listens only to a copy of the sound; nothing is recorded or sent anywhere.
@@ -77,9 +77,10 @@ Notes and loops for guitar and bass players learning songs on YouTube.
 
 - **Tools ▸ Tuner**, or the tuning-fork button on the row under Loops (after the Chord, Scale and Tab Editor buttons).
 - It plays the strings of the tuning you've picked, for **Guitar**, **Guitar 7**, **Bass** and **Ukulele** (choose them at the top, like in the editors). Each string shows its number (1 is the highest), note, octave and frequency.
-- Click a string (or press its number) to hear it; click it again to stop. ← / → go to the next string, **Space** stops, **A** plays every string low to high, **Esc** closes.
-- **String** sounds like the string being plucked (made to match each instrument: steel guitar and bass strings, nylon ukulele strings); **Tone** is a steady note. **Repeat** keeps it going while you turn the peg (String plucks again every few seconds).
-- **A4** is concert pitch, 440 Hz unless you change it (415–466). **Volume** is next to it. These are remembered.
+- Click a string (or press its number) to hear it. ← / → go to the next string, **Space** or **Stop** stops, **Esc** closes.
+- **String** sounds like the string being plucked (steel guitar and bass strings, nylon ukulele strings); **Tone** is a steady note.
+- **Repeat**: the string keeps playing (String plucks it again every few seconds) until you click it again, pick another string or press Stop. Without it, each string plays once.
+- **A4** (concert pitch, 440 Hz unless you change it, 415–466) and **Volume** are on the top row, after Capo. These are remembered.
 - It plays the open strings; the capo doesn't change them.
 
 ## Chords over lyrics

@@ -135,8 +135,8 @@
       src.frequency.value = freqOf(m);
       const len = holdSecs || 2.6;
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.32, t + 0.04);
-      if (len < 1e6) { gain.gain.setValueAtTime(0.32, t + len - 0.25); gain.gain.linearRampToValueAtTime(0, t + len); src.stop(t + len + 0.05); }
+      gain.gain.linearRampToValueAtTime(0.7, t + 0.04);   // about as loud as a plucked string
+      if (len < 1e6) { gain.gain.setValueAtTime(0.7, t + len - 0.25); gain.gain.linearRampToValueAtTime(0, t + len); src.stop(t + len + 0.05); }
     } else {
       src = ctx.createBufferSource();
       src.buffer = stringBuffer(m, inst);
@@ -175,23 +175,29 @@
             <button data-sound="string" role="radio" title="Sounds like the string, plucked">String</button>
             <button data-sound="tone" role="radio" title="A steady tone">Tone</button>
           </div>
-          <button class="tn-btn tn-repeat" aria-pressed="false" title="Keep playing the string until you stop it (R)">
-            <svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>Repeat
-          </button>
-          <button class="tn-btn tn-all" title="Play every string, low to high (A)">Play all</button>
+          <label class="tn-opt" title="Keep playing the string until you click it again, pick another string or press Stop (R)">
+            <input type="checkbox" class="tn-repeat"><span>Repeat</span>
+          </label>
           <button class="tn-btn tn-stop" title="Stop (Space)">Stop</button>
-          <span class="tn-a4" title="Concert pitch: the A above middle C">
+        </div>
+        <div hidden>
+          <span class="tn-a4" title="Concert pitch: the A above middle C (Hz)">
             <span class="tn-lbl">A4</span>
             <button data-a4="-1" title="Lower">−</button><input class="tn-a4in" type="text" inputmode="numeric" aria-label="A4 in hertz"><span class="tn-hz">Hz</span><button data-a4="1" title="Higher">+</button>
           </span>
           <label class="tn-vol" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><input type="range" min="0" max="100" aria-label="Volume"></label>
         </div>
-        <p class="tn-hint"></p>
       </div>
     </div>`;
   document.body.appendChild(overlay);
   const $o = (s) => overlay.querySelector(s);
   const stringsEl = $o('.tn-strings');
+  // A4 (Hz) and Volume sit on the top row, after Instrument · Tuning · Capo.
+  const a4Box = $o('.tn-a4'), volBox = $o('.tn-vol');
+  function fillTop() {
+    L.fillHead(overlay);
+    $o('.cl-headctl').append(a4Box, volBox);
+  }
 
   let current = -1;        // index of the string playing (lowest string = 0)
   let repeatTimer = 0;
@@ -234,15 +240,10 @@
       const on = b.dataset.sound === prefs.sound;
       b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
     });
-    $o('.tn-repeat').setAttribute('aria-pressed', String(prefs.repeat));
+    $o('.tn-repeat').checked = prefs.repeat;
     const a4 = $o('.tn-a4in');
     if (document.activeElement !== a4) a4.value = String(prefs.a4);
     $o('.tn-vol input').value = String(Math.round(prefs.volume * 100));
-    const kind = (C.INSTRUMENTS.find((x) => x.id === C.getInstrument()) || {}).name || 'Guitar';
-    const capo = C.getCapo();
-    $o('.tn-hint').textContent = `${kind}: click a string, or press its number. Tune the open strings` +
-      (capo ? ' (take the capo off, or ignore it: these are the open-string notes).' : '.') +
-      (prefs.sound === 'string' ? ' Repeat plucks it again every few seconds.' : ' With Repeat the tone keeps going.');
   }
 
   function stop() {
@@ -277,32 +278,16 @@
     };
     repeatTimer = setTimeout(again, prefs.repeat ? every : every * 0.9);
   }
-  function playAll() {
-    stop();
-    const t = tuning();
-    const tone = prefs.sound === 'tone';
-    const gap = tone ? 0.9 : 0.45;
-    t.forEach((m, i) => sound(m, i * gap, tone ? gap * 0.95 : 0));
-    // light each string as it sounds
-    let i = 0;
-    const step = () => {
-      current = i < t.length ? i : -1; mark();
-      if (i++ < t.length) allTimer = setTimeout(step, gap * 1000);
-      else allTimer = 0;
-    };
-    step();
-  }
-
   // Controls
   overlay.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('click', () => {
     prefs.sound = b.dataset.sound; savePrefs(); renderControls();
     if (current >= 0) play(current);
   }));
-  $o('.tn-repeat').addEventListener('click', () => {
-    prefs.repeat = !prefs.repeat; savePrefs(); renderControls();
+  // Repeat: the string keeps playing until you click it again, pick another one or press Stop.
+  $o('.tn-repeat').addEventListener('change', () => {
+    prefs.repeat = $o('.tn-repeat').checked; savePrefs(); renderControls();
     if (current >= 0) play(current);
   });
-  $o('.tn-all').addEventListener('click', playAll);
   $o('.tn-stop').addEventListener('click', stop);
   function setA4(v) {
     if (!Number.isFinite(v)) { renderControls(); return; }
@@ -328,7 +313,7 @@
   vol.addEventListener('change', savePrefs);
 
   // Keys: 1–7 play that string (1 = the highest), ← → the next string,
-  // Space stops (or plays again), R repeat, A play all, Esc close.
+  // Space stops (or plays again), R repeat, Esc close.
   overlay.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
@@ -341,7 +326,6 @@
     }
     else if (e.key === ' ') { e.preventDefault(); if (current >= 0) stop(); else play(lastPlayed()); }
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); $o('.tn-repeat').click(); }
-    else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); playAll(); }
   });
   let last = -1;
   const lastPlayed = () => (last >= 0 && last < tuning().length ? last : tuning().length - 1);
@@ -350,7 +334,7 @@
   function open() {
     E.closeMenus();
     overlay.hidden = false;
-    L.fillHead(overlay);
+    fillTop();
     renderStrings();
     renderControls();
     overlay.querySelector('.tn-win').focus();
@@ -364,7 +348,7 @@
     e.preventDefault(); e.stopPropagation(); close();
   }, true);
   // Another instrument or tuning: new strings.
-  window.addEventListener('mygc:tuning-changed', () => { if (!overlay.hidden) { stop(); renderStrings(); renderControls(); } });
+  window.addEventListener('mygc:tuning-changed', () => { if (!overlay.hidden) { stop(); fillTop(); renderStrings(); renderControls(); } });
 
   function savePrefs() { E.store.set({ tunerPrefs: prefs }).catch(() => {}); }
   E.store.get('tunerPrefs').then((r) => {

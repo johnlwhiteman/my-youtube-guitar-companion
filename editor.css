@@ -1125,9 +1125,11 @@ svg.tn-icon .tn-waves { stroke: var(--focus); stroke-width: 1.6; }
 .tn-a4 button:hover { background: var(--hover); color: var(--text); }
 .tn-a4 input { width: 34px; border: 0; outline: none; background: transparent; color: var(--text); text-align: right; font: 600 12px 'Roboto Mono', monospace; padding: 0; }
 .tn-a4 .tn-hz { font-size: 11px; color: var(--muted); padding: 0 2px; }
-.tn-vol { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); margin-left: auto; }
+.tn-vol { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); margin-left: 4px; }
+.cl-headctl .tn-a4 { height: 26px; }
+.tn-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; cursor: pointer; user-select: none; }
+.tn-opt input { width: 15px; height: 15px; margin: 0; accent-color: var(--focus); cursor: pointer; }
 .tn-vol input { width: 90px; accent-color: var(--focus); }
-.tn-hint { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 
 /* About: the app's lucky cat */
 .about-icon { display: block; margin: 0 auto 6px; width: 80px; height: 80px; }

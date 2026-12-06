@@ -11,8 +11,8 @@ abstract: >-
 authors:
   - given-names: John L.
     family-names: Whiteman
-repository-code: "https://github.com/johnlwhiteman/fretnotes"
-url: "https://github.com/johnlwhiteman/fretnotes"
+repository-code: "https://github.com/johnlwhiteman/my-youtube-guitar-companion"
+url: "https://github.com/johnlwhiteman/my-youtube-guitar-companion"
 license: MIT
 version: 0.53.0
 date-released: "2026-11-29"

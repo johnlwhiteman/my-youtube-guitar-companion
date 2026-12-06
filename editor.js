@@ -370,7 +370,24 @@
     editor.classList.toggle('is-empty', empty);
   }
 
+  // Set while one of our own inserts (lyrics, tabs, scales, pictures) types
+  // into the notes: the whole insert becomes one undo step.
+  let batching = false;
+  /** Run fn (which may type many lines) as a single undo step. */
+  function asOneStep(fn) {
+    if (history.timer) commit();
+    batching = true;
+    try { return fn(); } finally {
+      batching = false;
+      normalize();
+      updateEmpty();
+      commit();
+      scheduleToolbarUpdate();
+    }
+  }
+
   editor.addEventListener('input', (e) => {
+    if (batching) return;           // committed once when the insert is done
     normalize();
     updateEmpty();
     // Typing is grouped into one undo step; everything else is its own step.
@@ -449,14 +466,15 @@
   /** Lines of text, each a paragraph; returns the caret after them. */
   function insertLines(lines, range) {
     caretTo(range);
-    if (history.timer) commit();
-    startOwnLine();
-    lines.forEach((line, i) => {
-      if (i) document.execCommand('insertParagraph');
-      if (line) document.execCommand('insertText', false, line);
+    return asOneStep(() => {
+      startOwnLine();
+      lines.forEach((line, i) => {
+        if (i) document.execCommand('insertParagraph');
+        if (line) document.execCommand('insertText', false, line);
+      });
+      const s = getSelection();
+      return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
     });
-    const s = getSelection();
-    return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
   }
   const IMG_SRC_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
   const IMG_MAX = 600000;
@@ -464,14 +482,15 @@
   function insertImage(src, alt, width, range) {
     if (!IMG_SRC_RE.test(src) || src.length > IMG_MAX) return null;
     caretTo(range);
-    if (history.timer) commit();
-    startOwnLine();
     const w = Math.max(40, Math.min(1200, Math.round(+width || 300)));
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    document.execCommand('insertHTML', false, `<img class="fn-img" alt="${esc(String(alt || '').slice(0, 120))}" style="width:${w}px" src="${src}">`);
-    document.execCommand('insertParagraph');
-    const s = getSelection();
-    return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    return asOneStep(() => {
+      startOwnLine();
+      document.execCommand('insertHTML', false, `<img class="fn-img" alt="${esc(String(alt || '').slice(0, 120))}" style="width:${w}px" src="${src}">`);
+      document.execCommand('insertParagraph');
+      const s = getSelection();
+      return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -1179,7 +1198,7 @@
   // ----- About -----
   const ABOUT = {
     author: 'John L. Whiteman',
-    website: 'https://github.com/johnlwhiteman/fretnotes',
+    website: 'https://github.com/johnlwhiteman/my-youtube-guitar-companion',
   };
   function showAbout() {
     closeMenus();

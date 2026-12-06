@@ -149,9 +149,13 @@
 
   <!-- ===== Metronome (metronome.js): BPM saved with the song and each loop ===== -->
   <section class="metro collapsed" id="metro" aria-label="Metronome">
-    <!-- Title row (always shown): show/hide arrow, cat, title, On/Off -->
+    <!-- Title row (always shown): show/hide arrow, title, On/Off, cat -->
     <div class="mt-head">
     <button class="lp-collapse" id="mtCollapse" title="Show/Hide Metronome Controls" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span class="lp-title mt-title" id="mtTitle">Metronome</span>
+    <button class="lp-mini-switch lp-loop-toggle mt-switch" id="mtOn" role="switch" aria-checked="false" title="Metronome On/Off">
+      <span class="lp-switch" aria-hidden="true"></span><span id="mtOnLabel">Off</span>
+    </button>
     <button class="mt-cat" id="mtCat" title="Metronome On/Off" aria-pressed="false">
       <!-- Maneki-neko (lucky cat): the raised paw waves on every beat -->
       <svg viewBox="0 0 32 32" class="neko" aria-hidden="true">
@@ -174,10 +178,6 @@
           <path class="nk-line" d="M21.2 8.4v1M22.1 8.2v1M23 8.4v1"/>
         </g>
       </svg>
-    </button>
-    <span class="lp-title mt-title" id="mtTitle">Metronome</span>
-    <button class="lp-mini-switch lp-loop-toggle mt-switch" id="mtOn" role="switch" aria-checked="false" title="Metronome On/Off">
-      <span class="lp-switch" aria-hidden="true"></span><span id="mtOnLabel">Off</span>
     </button>
     </div>
     <!-- Controls (shown with the arrow) -->
