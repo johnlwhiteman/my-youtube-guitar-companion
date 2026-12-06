@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion Help: shows README.md (the same file used for the GitHub repo). */
+/* My YouTube Guitar Companion Help: shows HELP.md (the full user guide; README.md is the short GitHub page). */
 (async () => {
   'use strict';
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.close(); });
@@ -6,11 +6,11 @@
   const doc = document.getElementById('doc');
   let md;
   try {
-    const res = await fetch('README.md');
+    const res = await fetch('HELP.md');
     if (!res.ok) throw new Error(res.status);
     md = await res.text();
   } catch (_) {
-    doc.textContent = 'README.md could not be loaded.';
+    doc.textContent = 'HELP.md could not be loaded.';
     return;
   }
   doc.innerHTML = renderMarkdown(md);
