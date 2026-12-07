@@ -42,8 +42,16 @@
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    armSleep();
     return ctx;
   }
+  // Let the sound card rest: after 20 s with nothing playing, the audio is suspended (it wakes on the next sound).
+  let sleepT = 0;
+  function armSleep() {
+    clearTimeout(sleepT);
+    sleepT = setTimeout(() => { if (!ctx) return; if (on) armSleep(); else ctx.suspend().catch(() => {}); }, 20000);
+  }
+
   // A short sound: gain envelope from `peak` down to silence over `len` seconds.
   function env(t, peak, len, attack = 0.002) {
     const g = ctx.createGain();
@@ -439,5 +447,5 @@
   }).catch(() => {});
   render();
 
-  window.FretMetronome = { setOn, isOn: () => on, guess, tap };
+  window.FretMetronome = { setOn, isOn: () => on, guess, tap, setOpen: (v) => setOpen(!!v) };
 })();

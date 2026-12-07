@@ -7,8 +7,8 @@
 // Chrome's built-in side panel is not used, so there is no pin / extra header.
 
 const YOUTUBE_RE = /^https:\/\/(www\.|m\.)?youtube\.com\//;
-const POPUP_WIDTH = 480;
-const MIN_YT_WIDTH = 640;
+const POPUP_WIDTH = 660;   // wide enough for every tool on the Editor's toolbar
+const MIN_YT_WIDTH = 560;
 const HOST_URL = 'https://www.youtube.com/robots.txt';
 
 function videoIdFromUrl(url) {
@@ -90,8 +90,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await sendToTab(popup.ytTabId, { type: 'mygc:showDock' });
     })();
   } else if (msg.type === 'mygc:toTab') {
-    // Loop commands, caption and tempo requests from the editor window to its YouTube tab (nothing else is relayed).
-    if (!msg.msg || !['mygc:player', 'mygc:captions', 'mygc:tempo', 'mygc:tempoCancel'].includes(msg.msg.type) || sender.id !== chrome.runtime.id) return;
+    // Loop commands, caption and tempo requests and the chord overlay, from the editor window to its YouTube tab (nothing else is relayed).
+    if (!msg.msg || !['mygc:player', 'mygc:captions', 'mygc:tempo', 'mygc:tempoCancel', 'mygc:overlay'].includes(msg.msg.type) || sender.id !== chrome.runtime.id) return;
     job = (async () => {
       const popup = await getPopup();
       const tabId = msg.tabId != null ? msg.tabId : popup && popup.ytTabId;

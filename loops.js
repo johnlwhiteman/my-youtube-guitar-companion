@@ -139,6 +139,7 @@
   /** Something in the working loop changed: save, tell the page, redraw. */
   function changed() {
     persist();
+    autoSaveSoon();
     send({ type: 'config', loop: loopConfig() });
     render();
   }
@@ -653,14 +654,14 @@
     renderVideos();
   }
 
-  async function saveAll(quiet) {
+  async function saveAll(quiet, auto = false) {
     const id = E.getVideo();
     if (!id) return;
     const c = data.cur;
     const l = selected();
     if (validLoop()) {                          // the loop you're working on is saved too
       if (l) Object.assign(l, loopConfig());
-      else {
+      else if (!auto) {                         // a new loop is only made by pressing Save
         const loop = { id: `l${Date.now().toString(36)}`, name: nextName(), ...loopConfig() };
         data.loops.push(loop);
         data.selectedId = loop.id;
@@ -679,6 +680,8 @@
     if (!quiet) E.toast('Saved');
   }
   $('vdSave').addEventListener('click', () => { saveAll().catch((e) => E.toast(e.message, true)); });
+  const hintClosed = new Set();      // videos whose hint you closed (this session)
+  $('vdHintClose').addEventListener('click', () => { hintClosed.add(E.getVideo()); renderVideos(); });
   // Loop row Save: saves everything, then offers the loop's name for renaming (Enter renames, Esc keeps it).
   $('lpSave').addEventListener('click', async () => {
     if (!validLoop()) return;
@@ -686,42 +689,33 @@
     if (selected()) { afterSave = true; startNaming('rename'); }
   });
 
-  // Save / Don't save
-  function askSave(title) {
-    return new Promise((resolve) => {
-      $('leaveText').textContent = `“${title}” has changes that aren’t saved.`;
-      $('leaveModal').hidden = false;
-      $('leaveSave').focus();
-      const done = (choice) => { $('leaveModal').hidden = true; $('leaveSave').onclick = $('leaveDiscard').onclick = null; resolve(choice); };
-      $('leaveSave').onclick = () => done('save');
-      $('leaveDiscard').onclick = () => done('discard');
-    });
+  // ----- Saved videos save themselves -----
+  // Once a video has been saved, every change is saved as you go (a moment
+  // after you stop), with no questions when you leave it. A video that was
+  // never saved shows a quiet hint to Save; leaving it lets its changes go.
+  const isSaved = () => { const id = E.getVideo(); return !!(id && videos[id]); };
+  let autoTimer = 0;
+  function autoSaveSoon() {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => { if (isSaved() && videoDirty()) saveAll(true, true).catch(() => {}); }, 700);
   }
   E.setLeaveHook(async (oldId) => {
+    clearTimeout(autoTimer);
     if (!oldId || !videoDirty()) return 'keep';
-    if ((await askSave(E.getTitle() || oldId)) === 'save') { await saveAll(); return 'keep'; }
-    clearTimeout(saveTimer);
-    if (videos[oldId]) {                       // back to the last saved version
-      const snap = (await E.store.get(`snap:${oldId}`))[`snap:${oldId}`];
-      if (!snap) return 'keep';                // saved by an older version: keep the draft
-      await E.store.set({
-        [`notes:${oldId}`]: { title: E.getTitle(), html: snap.notes, updated: Date.now() },
-        [`loops:${oldId}`]: snap.loops,
-      });
-    } else {                                   // never saved: forget it
-      await E.store.remove([`notes:${oldId}`, `loops:${oldId}`]);
-    }
+    if (videos[oldId]) { await saveAll(true, true); return 'keep'; }   // saved: keep everything
+    clearTimeout(saveTimer);                   // never saved: forget its changes
+    await E.store.remove([`notes:${oldId}`, `loops:${oldId}`, `info:${oldId}`]);
     skipFlush = true;
     return 'discard';
   });
-  window.addEventListener('mygc:notes-changed', () => requestAnimationFrame(renderVideos));
-  document.getElementById('editor').addEventListener('input', () => requestAnimationFrame(renderVideos));
+  window.addEventListener('mygc:notes-changed', () => { requestAnimationFrame(renderVideos); autoSaveSoon(); });
+  document.getElementById('editor').addEventListener('input', () => { requestAnimationFrame(renderVideos); autoSaveSoon(); });
 
   async function deleteVideo(id) {
     const v = videos[id];
     if (!v) return;
     delete videos[id];
-    await E.store.remove([`loops:${id}`, `snap:${id}`, `toolbox:${id}`, `tuning:${id}`, `instrument:${id}`, `tabs:${id}`, `capo:${id}`]);
+    await E.store.remove([`loops:${id}`, `snap:${id}`, `toolbox:${id}`, `tuning:${id}`, `instrument:${id}`, `tabs:${id}`, `capo:${id}`, `info:${id}`, `strums:${id}`]);
     if (id === E.getVideo()) {             // the one you're on: its loops go too
       data = { loops: [], selectedId: null, cur: { ...data.cur, a: null, b: null } };
       changed();
@@ -741,9 +735,16 @@
     $('vdPicker').classList.toggle('vd-unsaved', !saved);
     // Half a loop (only A or only B) isn't ready to save yet.
     // The video can be saved any time; the loop row's Save needs a valid loop.
+    // A saved video saves itself: its button just says so.
     $('vdSave').disabled = !id || (saved && !dirty);
-    $('lpSave').disabled = $('vdSave').disabled || !validLoop();
-    $('vdSave').title = 'Save';
+    $('vdSave').textContent = saved && !dirty ? 'Saved' : 'Save';
+    $('vdSave').title = saved ? 'Saved automatically as you go' : 'Save this video (notes, loops, metronome)';
+    // The loop row's Save makes a new loop (or keeps changes to an older one).
+    $('lpSave').disabled = !id || !validLoop() || (saved && !!selected() && !isDirty());
+    // New video: a quiet hint, until it's saved or you close the hint.
+    $('vdHint').hidden = !id || saved || hintClosed.has(id);
+    // Something changed and isn't saved yet: the hint turns a soft yellow.
+    $('vdHint').classList.toggle('changed', !saved && dirty);
   }
 
   E.builders.videoMenu = (menu) => {
@@ -810,7 +811,8 @@
     $('loops').hidden = !v;
     if (save) E.store.set({ loopsShown: v });
   }
-  setShown(true, false);   // always shown (the arrow on the Loops row shows/hides its controls)
+  setShown(true, false);   // panels.js decides (View ▸ Loops); the arrow on the Loops row shows/hides its controls
+  window.FretLoops.setOpen = (v) => setOpen(!!v);
   document.querySelector('.lp-head .lp-title').addEventListener('click', () => setOpen(!expanded));
 
   async function loadFor(videoId) {

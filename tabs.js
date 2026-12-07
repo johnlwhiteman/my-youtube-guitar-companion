@@ -225,7 +225,7 @@
   function histButtons() {
     if (undoBtn) undoBtn.disabled = hist.i <= 0;
     if (redoBtn) redoBtn.disabled = hist.i >= hist.stack.length - 1;
-    if (delMBtn) delMBtn.disabled = !msel.size;
+    if (delMBtn) delMBtn.disabled = false;
     if (clearBtn) clearBtn.disabled = !msel.size;
   }
 
@@ -265,9 +265,9 @@
   const mIndex = (col) => Math.max(0, measureList().findIndex(([a, b]) => col >= a && col <= b));
   function selectRange(a, b) { msel = new Set(); for (let i = Math.min(a, b); i <= Math.max(a, b); i++) msel.add(i); }
   function clearSel() { msel = new Set(); anchorM = null; }
-  // Delete the highlighted measures (at least one empty measure is always left)
+  // Delete the highlighted measures, or the one the cursor is in (at least one empty measure is always left)
   function deleteMeasures() {
-    if (!msel.size) return;
+    if (!msel.size) msel = new Set([mIndex(sel.col)]);
     const ms = measureList();
     const first = Math.min(...msel);
     [...msel].sort((a, b) => b - a).forEach((i) => { const m = ms[i]; if (m) current.cols.splice(m[0], m[1] - m[0] + 1); });
@@ -395,7 +395,7 @@
     tools.appendChild(h('span', 'tb-gap'));
     icon('tb-mbefore', 'Insert Measure Before', ICON.mBefore, () => insertMeasure(false));
     icon('tb-mafter', 'Insert Measure After', ICON.mAfter, () => insertMeasure(true));
-    delMBtn = icon('tb-mdel', 'Delete Highlighted Measures (Delete)', ICON.mDel, deleteMeasures);
+    delMBtn = icon('tb-mdel', 'Delete Measure (the one the cursor is in, or the highlighted ones)', ICON.mDel, deleteMeasures);
     tools.appendChild(h('span', 'tb-gap'));
     clearBtn = tool('Clear', 'Clear Highlighted Measures (Backspace)', clearMeasures);
     // symbols: pick one to put it in the selected spot (or just type its key)
@@ -668,5 +668,5 @@
   // ---------------------------------------------------------------------------
   const btn = document.getElementById('tabEditorBtn');
   if (btn) btn.addEventListener('click', open);
-  window.FretTabs = { open, toText, toRows, cleanTab, notesFit, insertSaved, list: () => tabs.map((x) => ({ id: x.id, name: x.name })) };
+  window.FretTabs = { open, toText, toRows, cleanTab, notesFit, insertSaved, list: () => tabs.map((x) => ({ id: x.id, name: x.name })), all: () => JSON.parse(JSON.stringify(tabs)) };
 })();

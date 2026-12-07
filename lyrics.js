@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Tools ▸ Guess Lyrics
+/* My YouTube Guitar Companion · Edit ▸ Insert Captions/Subtitles
  *
  * Reads the video's closed captions or subtitles (page-bridge.js gets them from
  * YouTube's player, content.js passes them along) and turns them into lyric
@@ -131,42 +131,67 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Tools ▸ Guess Lyrics
+  // Edit ▸ Insert Captions/Subtitles (only on when the video has some)
   // ---------------------------------------------------------------------------
+  // What we know about each video's captions: 'checking', 'yes' (with the lines) or 'no'.
+  const known = new Map();
   let busy = false;
   const REASONS = {
-    none: 'Unable to find lyrics.',
+    none: 'This video has no captions or subtitles.',
     blocked: 'YouTube didn’t share the captions. Turn on CC in the player once, then try again.',
     timeout: 'YouTube took too long to answer. Try again in a moment.',
     novideo: 'Open a YouTube video first.',
     notab: 'The YouTube tab isn’t answering. Reload it and try again.',
     error: 'Couldn’t read the captions. Reload the YouTube tab and try again.',
   };
-  async function guess() {
+  async function check(videoId) {
+    if (!videoId || known.has(videoId)) return known.get(videoId);
+    if (known.size > 30) known.delete(known.keys().next().value);   // only recent videos
+    known.set(videoId, { state: 'checking' });
+    let result = null;
+    try { result = await requestCaptions(videoId); } catch (_) {}
+    let k;
+    if (result && result.ok && Array.isArray(result.cues)) {
+      let lyr = null;
+      try { lyr = guessLyrics(result); } catch (_) {}
+      k = lyr ? { state: 'yes', lyr, from: result.name || result.lang || (result.auto ? 'auto-generated' : 'captions') } : { state: 'no', reason: 'none' };
+    } else if (result && result.reason === 'none') k = { state: 'no', reason: 'none' };
+    else k = { state: 'unknown', reason: (result && result.reason) || 'error' };   // ask again next time
+    if (k.state === 'unknown') known.delete(videoId); else known.set(videoId, k);
+    return k;
+  }
+  async function insertCaptions() {
     E.closeMenus();
     if (busy) return;
     const videoId = E.getVideo();
     if (!videoId) { E.toast(REASONS.novideo, true); return; }
     const where = E.caretRange();
     busy = true;
-    E.toast('Looking for captions…');
-    let result;
-    try { result = await requestCaptions(videoId); } finally { busy = false; }
+    let k;
+    try { k = known.get(videoId); if (!k || k.state === 'checking') { E.toast('Looking for captions…'); known.delete(videoId); k = await check(videoId); } } finally { busy = false; }
     if (E.getVideo() !== videoId) return;          // switched videos meanwhile
-    if (!result || !result.ok) { E.toast(REASONS[result && result.reason] || REASONS.error, true); return; }
-    const lyr = guessLyrics(result);
-    if (!lyr) { E.toast(REASONS.none, true); return; }   // captions with only [Music] and the like
+    if (!k || k.state !== 'yes') { E.toast(REASONS[k && k.reason] || REASONS.error, true); return; }
     // Section labels are short ([...] up to 40 characters), so the track's name goes in the message.
-    E.insertLines(['[Lyrics (guessed from captions)]', '', ...lyr.lines, ''], where);
-    const from = result.name || result.lang || (result.auto ? 'auto-generated' : 'captions');
-    E.toast(`Added ${lyr.count} lyric line${lyr.count === 1 ? '' : 's'} from ${from}`);
+    E.insertLines(['[Lyrics (from captions)]', '', ...k.lyr.lines, ''], where);
+    E.toast(`Added ${k.lyr.count} line${k.lyr.count === 1 ? '' : 's'} from ${k.from}`);
   }
+  // Look as soon as a video is open, so the menu knows.
+  const lookSoon = () => { const v = E.getVideo(); if (v) setTimeout(() => { if (E.getVideo() === v) check(v); }, 2500); };
+  E.onVideo(lookSoon);
+  lookSoon();
 
-  const prev = E.builders.toolsMenu;
-  E.builders.toolsMenu = (menu) => {
+  const prev = E.builders.editMenu;
+  E.builders.editMenu = (menu) => {
     if (prev) prev(menu);
-    menu.append(E.sep(), E.item({ html: `${ICON}<span>Guess Lyrics</span>`, disabled: !E.getVideo(), onPick: guess }));
+    const v = E.getVideo();
+    const k = v ? known.get(v) : null;
+    if (v && !k) check(v);                         // not asked yet: ask now, it's on next time
+    const hint = !v ? '' : !k || k.state === 'checking' ? 'Checking…' : k.state === 'no' ? 'None' : '';
+    const it = E.item({ html: `${ICON}<span>Insert Captions/Subtitles</span>`, hint, disabled: !(k && k.state === 'yes'), onPick: insertCaptions });
+    it.title = k && k.state === 'yes' ? `Put this video's ${k.from} captions in your notes as lyric lines` : 'Only when the video has captions or subtitles';
+    const strum = [...menu.children].find((x) => /Insert Strum/.test(x.textContent));
+    if (strum && strum.nextSibling) menu.insertBefore(it, strum.nextSibling); else menu.appendChild(it);
   };
 
-  window.FretLyrics = { guess, guessLyrics };
+  window.FretLyrics = { insert: insertCaptions, guessLyrics, check };
 })();

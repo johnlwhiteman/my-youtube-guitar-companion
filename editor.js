@@ -463,6 +463,102 @@
     const block = n && n.closest && n.closest('#editor > *');
     if (block && block.textContent.trim()) document.execCommand('insertParagraph');
   }
+  // ---------------------------------------------------------------------------
+  // Edit ▸ Lowercase / Uppercase / Capitalize / Remove Trailing Spaces
+  // On the selection, or on all the notes when nothing is selected. Formatting
+  // stays as it is. Chord lines and tab lines keep their case (chord names
+  // depend on it: Am is not AM). One undo step.
+  // ---------------------------------------------------------------------------
+  const BLOCK_SEL = 'p,div,h1,h2,h3,h4,h5,h6,li,pre,blockquote';
+  const caseFns = {
+    lower: (t) => t.toLowerCase(),
+    upper: (t) => t.toUpperCase(),
+  };
+  // Same length out as in, so the selection still fits afterwards.
+  const sameLen = (orig, fn) => [...orig].map((ch) => { const c = fn(ch); return c.length === ch.length ? c : ch; }).join('');
+  const isWordChar = (ch) => /[\p{L}\p{N}'’]/u.test(ch || '');
+  function transformText(kind) {
+    closeMenus();
+    if (history.timer) commit();
+    const r0 = savedRange && editor.contains(savedRange.commonAncestorContainer) && !savedRange.collapsed ? savedRange.cloneRange() : null;
+    const whole = !r0;
+    const range = r0 || (() => { const r = document.createRange(); r.selectNodeContents(editor); return r; })();
+    const keep = r0 ? [r0.startContainer, r0.startOffset, r0.endContainer, r0.endOffset] : null;
+    const skipCase = (n) => n.parentElement && n.parentElement.closest('.fn-chordline, .fn-tab, [contenteditable="false"]');
+    let changed = 0;
+    if (kind === 'trim') {
+      // Each line (a paragraph, or a part of one ended by a line break) loses the
+      // spaces and tabs at its end.
+      const blocks = [...editor.querySelectorAll(BLOCK_SEL)].filter((b) => !b.querySelector(BLOCK_SEL) && range.intersectsNode(b));
+      if (!blocks.length && whole) blocks.push(editor);
+      for (const b of blocks) {
+        const lines = [[]];
+        const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        let n;
+        while ((n = w.nextNode())) {
+          if (n.nodeType === 1 && n.tagName === 'BR') lines.push([]);
+          else if (n.nodeType === 3 && !(n.parentElement && n.parentElement.closest('[contenteditable="false"]'))) lines[lines.length - 1].push(n);
+        }
+        for (const line of lines) {
+          for (let k = line.length - 1; k >= 0; k--) {
+            const t = line[k];
+            const m = /[ \t\u00a0]+$/.exec(t.data);
+            if (!m) { if (t.data.length) break; continue; }
+            t.deleteData(m.index, m[0].length);
+            changed++;
+            if (t.data.length) break;          // stopped at real text
+          }
+        }
+      }
+    } else {
+      const w = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      let n, prevBlock = null, prevChar = ' ';
+      while ((n = w.nextNode())) {
+        if (!range.intersectsNode(n)) continue;
+        const block = n.parentElement && n.parentElement.closest(BLOCK_SEL);
+        if (block !== prevBlock) { prevBlock = block; prevChar = ' '; }
+        const s0 = n === range.startContainer ? range.startOffset : 0;
+        const e0 = n === range.endContainer ? range.endOffset : n.data.length;
+        if (e0 <= s0) continue;
+        if (skipCase(n)) { prevChar = n.data[e0 - 1]; continue; }
+        if (s0 > 0) prevChar = n.data[s0 - 1];
+        const part = n.data.slice(s0, e0);
+        let out;
+        if (kind === 'cap') {
+          // First letter of each word up, the rest down ("don't" stays one word).
+          out = '';
+          for (const ch of part) {
+            out += isWordChar(prevChar) ? sameLen(ch, caseFns.lower) : sameLen(ch, caseFns.upper);
+            prevChar = ch;
+          }
+        } else {
+          out = sameLen(part, caseFns[kind]);
+          prevChar = part[part.length - 1];
+        }
+        if (out !== part) { n.replaceData(s0, part.length, out); changed++; }
+      }
+    }
+    normalize();
+    updateEmpty();
+    commit();
+    // Put the selection back where it was (case changes keep every offset).
+    if (keep) {
+      try {
+        const r = document.createRange();
+        r.setStart(keep[0], Math.min(keep[1], maxOffset(keep[0])));
+        r.setEnd(keep[2], Math.min(keep[3], maxOffset(keep[2])));
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        savedRange = r.cloneRange();
+      } catch (_) {}
+    }
+    editor.focus({ preventScroll: true });
+    scheduleToolbarUpdate();
+    const where = whole ? 'all your notes' : 'the selection';
+    const what = { lower: 'Lowercase', upper: 'Uppercase', cap: 'Capitalized', trim: 'Removed trailing spaces in' }[kind];
+    if (!changed) toast(kind === 'trim' ? `No trailing spaces in ${where}` : `Nothing to change in ${where}`);
+    else toast(kind === 'trim' ? `${what} ${where}` : `${what}: ${where}${kind !== 'trim' ? ' (chord and tab lines kept as they are)' : ''}`);
+  }
+
   /** Lines of text, each a paragraph; returns the caret after them. */
   function insertLines(lines, range) {
     caretTo(range);
@@ -487,6 +583,18 @@
     return asOneStep(() => {
       startOwnLine();
       document.execCommand('insertHTML', false, `<img class="fn-img" alt="${esc(String(alt || '').slice(0, 120))}" style="width:${w}px" src="${src}">`);
+      document.execCommand('insertParagraph');
+      const s = getSelection();
+      return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    });
+  }
+
+  /** Formatted lines (already-escaped HTML) at the caret, as one undo step. */
+  function insertHtml(html, range) {
+    caretTo(range);
+    return asOneStep(() => {
+      startOwnLine();
+      document.execCommand('insertHTML', false, html);
       document.execCommand('insertParagraph');
       const s = getSelection();
       return s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
@@ -850,7 +958,7 @@
     updateUndoButtons();
   }
 
-  let leaveHook = null;          // set by loops.js: asks Save / Don't save
+  let leaveHook = null;          // set by loops.js: saves (or lets go of) a video when you leave it
   let loadChain = Promise.resolve();
   function loadVideo(videoId, titleHint) {
     loadChain = loadChain.then(() => loadVideoNow(videoId, titleHint)).catch((e) => console.error(e));
@@ -923,7 +1031,7 @@
   // File menu: Open (.json) · Save ▸ PDF · Print · Exit
   // ---------------------------------------------------------------------------
   const PICKER_ID = 'mygc';   // the picker remembers the last folder per id
-  const FILE_TYPES = [{ description: 'My YouTube Guitar Companion (.json)', accept: { 'application/json': ['.json'] } }];
+  const FILE_TYPES = [{ description: 'My YouTube Guitar Companion backup (.json)', accept: { 'application/json': ['.json'] } }];
 
   async function pickImportFile() {
     if (window.showOpenFilePicker) {
@@ -990,11 +1098,13 @@
       app: 'My YouTube Guitar Companion',
       format: 2,
       exportedAt: new Date().toISOString(),
-      settings: { mode: all.mode || 'window', dockWidth: all.dockWidth || null, zoom: all.zoom || 1 },
+      settings: { mode: all.mode || 'window', dockWidth: all.dockWidth2 || null, zoom: all.zoom || 1 },
       videos: all.videos || {},
       loops: pick('loops:'),
       notes: pick(NOTE_PREFIX),
       tabs: pick('tabs:'),
+      info: pick('info:'),
+      strums: pick('strums:'),
       scales: { custom: all.customScales || [] },
       chords: { custom: all.customChords || [], prefs: all.chordPrefs || {}, toolbox: pick('toolbox:'), tunings: pick('tuning:'), instruments: pick('instrument:'), capos: pick('capo:'), lefty: !!all.lefty },
     };
@@ -1010,9 +1120,9 @@
         await chrome.downloads.download({ url, filename: 'my-youtube-guitar-companion.json', saveAs: true, conflictAction: 'uniquify' });
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
-      toast(`Exported ${nv} video${nv === 1 ? '' : 's'}`);
+      toast(`Backed up ${nv} video${nv === 1 ? '' : 's'}`);
     } catch (e) {
-      toast(`Export failed: ${e.message}`, true);
+      toast(`Backup failed: ${e.message}`, true);
     }
   }
 
@@ -1082,12 +1192,25 @@
     items.videos = videos;
     const st = data.settings || {};
     if (st.mode === 'docked' || st.mode === 'window') items.mode = st.mode;
-    if (Number(st.dockWidth) > 0) items.dockWidth = Math.round(num(st.dockWidth, 340, 900, 450));
+    if (Number(st.dockWidth) > 0) items.dockWidth2 = Math.round(num(st.dockWidth, 340, 900, 640));
     // Tab sections, per song
     if (data.tabs && typeof data.tabs === 'object' && window.FretTabs) {
       for (const [id, list] of Object.entries(data.tabs).slice(0, 2000)) {
         if (!(ID_RE.test(id) || id === '_general') || !Array.isArray(list)) continue;
         items[`tabs:${id}`] = list.slice(0, 200).map(window.FretTabs.cleanTab).filter(Boolean);
+      }
+    }
+    // Strum patterns, per song
+    if (data.strums && typeof data.strums === 'object' && window.FretStrums) {
+      for (const [id, list] of Object.entries(data.strums).slice(0, 2000)) {
+        if (!(ID_RE.test(id) || id === '_general') || !Array.isArray(list)) continue;
+        items[`strums:${id}`] = list.slice(0, 200).map(window.FretStrums.cleanStrum).filter(Boolean);
+      }
+    }
+    // Song Info, per song
+    if (data.info && typeof data.info === 'object' && window.FretSongInfo) {
+      for (const [id, x] of Object.entries(data.info).slice(0, 2000)) {
+        if (ID_RE.test(id)) items[`info:${id}`] = window.FretSongInfo.cleanInfo(x);
       }
     }
     // Scales: your own scales (merged with yours)
@@ -1133,10 +1256,10 @@
     currentVideo = null;
     await loadVideo(showing === GENERAL ? null : showing);
     window.dispatchEvent(new Event('mygc:data-changed'));
-    toast(`Opened ${file.name} (${nv} video${nv === 1 ? '' : 's'})`);
+    toast(`Restored ${file.name} (${nv} video${nv === 1 ? '' : 's'})`);
   }
 
-  const openFile = () => { closeMenus(); importFile().catch((e) => toast(`Open failed: ${e.message}`, true)); };
+  const openFile = () => { closeMenus(); importFile().catch((e) => toast(`Restore failed: ${e.message}`, true)); };
 
   async function savePdf() {
     closeMenus();
@@ -1161,6 +1284,17 @@
     await flushSave();
     if (!hasChrome) return;
     chrome.runtime.sendMessage({ type: 'mygc:openPreview', note: currentVideo || GENERAL, print });
+  }
+
+  /** Print: Chrome's print dialog (with its own preview) for the notes. */
+  async function printNotes() {
+    closeMenus();
+    if (history.timer) commit();
+    await flushSave();
+    document.documentElement.classList.add('printing');
+    setTimeout(() => {
+      try { window.print(); } finally { document.documentElement.classList.remove('printing'); }
+    }, 30);
   }
 
   function openHelp() {
@@ -1243,11 +1377,11 @@
 
   builders.fileMenu = (menu) => {
     menu.append(
-      item({ html: `${ICON.open}<span>Open…</span>`, hint: key('O'), onPick: openFile }),
+      item({ html: `${ICON.open}<span>Restore Backup…</span>`, hint: key('O'), onPick: openFile }),
       item({ html: `${ICON.save}<span>Save</span>`, hint: key('S'), onPick: savePdf }),
-      item({ html: `${ICON.exportJson}<span>Export</span>`, hint: '.json', onPick: () => exportFile().catch((e) => toast(e.message, true)) }),
+      item({ html: `${ICON.exportJson}<span>Back Up…</span>`, hint: '.json', onPick: () => exportFile().catch((e) => toast(e.message, true)) }),
       item({ html: `${ICON.preview}<span>Preview</span>`, onPick: () => openPreview(false) }),
-      item({ html: `${ICON.print}<span>Print…</span>`, hint: key('P'), onPick: () => openPreview(true) }),
+      item({ html: `${ICON.print}<span>Print…</span>`, hint: key('P'), onPick: printNotes }),
       sep(),
       item({ html: `${ICON.exit}<span>Exit</span>`, onPick: exitApp }),
     );
@@ -1259,6 +1393,14 @@
       item({ html: `${ICON.zoomIn}<span>Zoom In</span>`, hint: key('='), onPick: zoomIn }),
       item({ html: `${ICON.zoomOut}<span>Zoom Out</span>`, hint: key('−'), onPick: zoomOut }),
     );
+    // Things other parts switch on and off from here (Chords On The Video), with a check mark.
+    // Grouped by .group (sections, then Chords On The Video), a line between groups.
+    let lastGroup = null;
+    viewToggles.slice().sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).forEach((t) => {
+      const g = t.group || 'other';
+      if (g !== lastGroup) { menu.appendChild(sep()); lastGroup = g; }
+      menu.appendChild(item({ html: `${t.icon || ''}<span>${t.label}</span>`, selected: !!t.get(), onPick: () => t.set(!t.get()) }));
+    });
   };
   // Day / Night / System: the icon at the top right
   builders.themeMenu = (menu) => {
@@ -1281,7 +1423,7 @@
     const k = e.key.toLowerCase();
     if (k === 'o' && !e.shiftKey) { e.preventDefault(); openFile(); }
     else if (k === 's' && !e.shiftKey) { e.preventDefault(); savePdf(); }
-    else if (k === 'p' && !e.shiftKey) { e.preventDefault(); openPreview(true); }
+    else if (k === 'p' && !e.shiftKey) { e.preventDefault(); printNotes(); }
     else if (k === '=' || k === '+') { e.preventDefault(); zoomIn(); }
     else if (k === '-' || k === '_') { e.preventDefault(); zoomOut(); }
     else if (k === '0') { e.preventDefault(); setZoom(1); }
@@ -1336,7 +1478,7 @@
   // Shared with loops.js
   window.FretEditor = {
     DOCKED, hasChrome, store, toast, toParent, PARENT_ORIGIN, item, sep, builders, toggleMenu, closeMenus,
-    placeCaret: caretTo, insertLines, insertImage, restoreSelection,
+    placeCaret: caretTo, insertLines, insertImage, insertHtml, restoreSelection, transformText, asOneStep,
     caretRange: () => (savedRange && editor.contains(savedRange.commonAncestorContainer) ? savedRange.cloneRange() : null),
     addViewToggle: (t) => viewToggles.push(t),
     getTabId: () => ytTabId,

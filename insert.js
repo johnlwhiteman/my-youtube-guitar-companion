@@ -2,6 +2,9 @@
  *
  * Edit ▸ Insert Chord (opens the Chord Editor: click a chord to put it in)
  *        Insert Loop ▸ <this video's loops> · Insert Tab ▸ <this song's tabs>
+ *        Insert Section ▸ Intro · Verse · Verse # · Chorus · Pre-Chorus · Bridge · Solo · Outro
+ *        (also the Section dropdown on the formatting toolbar) · Renumber Verses
+ *        Lowercase · Uppercase · Capitalize · Remove Trailing Spaces (selection, or everything)
  * Right-click in the notes: My YouTube Guitar Companion ▸ the same three (background.js builds it).
  */
 (() => {
@@ -24,9 +27,63 @@
   const insertChord = () => { E.placeCaret(caret()); window.FretChordLib.open({ once: true }); };
   const insertLoop = (id) => window.FretLoops.insert(id, caret());
   const insertTab = (id) => window.FretTabs.insertSaved(id, caret());
+  const strums = () => (window.FretStrums ? window.FretStrums.list() : []);
+  const insertStrum = (id) => window.FretStrums.insertSaved(id, caret());
+  const STRUM_ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M5 3v11M2.5 11.5L5 14l2.5-2.5" class="ln"/><path d="M12 14V3M9.5 5.5L12 3l2.5 2.5" class="ln"/><path d="M17 4l4 4M21 4l-4 4" class="ln"/></svg>';
+
+  // Section labels, like Ultimate Guitar: [Intro], [Verse], [Verse 2], [Chorus] …
+  // Verse # is the next verse number in these notes.
+  function nextVerse() {
+    let max = 0;
+    editorEl.querySelectorAll('p, div, h1, h2, h3').forEach((b) => {
+      const m = /^\s*\[\s*verse\s*(\d+)\s*\]\s*$/i.exec(b.textContent);
+      if (m) max = Math.max(max, +m[1]);
+    });
+    if (!max && [...editorEl.querySelectorAll('p, div')].some((b) => /^\s*\[\s*verse\s*\]\s*$/i.test(b.textContent))) max = 1;
+    return max + 1;
+  }
+  const insertSection = (label) => { E.insertLines([`[${label}]`, ''], caret()); };
+  const VERSE_RE = /^\s*\[\s*verse\s*(?:#|no\.?|\d+)?\s*\]\s*$/i;
+  /** Number every verse label in order: [Verse 1], [Verse 2] … (unnumbered or wrong ones too). One undo step. */
+  function renumberVerses() {
+    E.closeMenus();
+    const labels = [...editorEl.querySelectorAll('p, div, h1, h2, h3, h4')].filter((b) => !b.querySelector('p, div') && VERSE_RE.test(b.textContent));
+    if (!labels.length) { E.toast('No verse labels in your notes: add one with Insert Section ▸ [Verse #].'); return; }
+    let changed = 0;
+    E.asOneStep(() => {
+      labels.forEach((b, k) => {
+        const want = `[Verse ${k + 1}]`;
+        if (b.textContent.trim() === want) return;
+        // Keep the label's own formatting: rewrite its text, not the block.
+        const texts = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) texts.push(n);
+        if (texts.length) { texts[0].data = want; texts.slice(1).forEach((x) => { x.data = ''; }); } else b.textContent = want;
+        changed++;
+      });
+    });
+    E.toast(changed ? `Renumbered ${changed} verse${changed === 1 ? '' : 's'} (${labels.length} in all)` : `Your ${labels.length} verse${labels.length === 1 ? ' is' : 's are'} already numbered 1–${labels.length}`);
+  }
+  function sectionItems(m) {
+    [['Intro'], ['Verse'], ['Verse #'], ['Chorus']].forEach(([label]) =>
+      m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, hint: label === 'Verse #' ? 'next number' : '', onPick: () => insertSection(label === 'Verse #' ? `Verse ${nextVerse()}` : label) })));
+    m.appendChild(E.sep());
+    ['Pre-Chorus', 'Bridge', 'Solo', 'Outro'].forEach((label) =>
+      m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, onPick: () => insertSection(label) })));
+  }
+  // The Section dropdown on the formatting toolbar (before the font).
+  E.builders.sectionMenu = (menu) => {
+    sectionItems(menu);
+    menu.appendChild(E.sep());
+    menu.appendChild(E.item({ html: '<span>Renumber Verses</span>', onPick: renumberVerses }));
+  };
+  const SECTION_ICON = '<svg viewBox="0 0 24 24"><path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5" /></svg>';
+  const CASE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18l4.5-12L12 18M4.6 14h5.8"/><path d="M15 12.5a2.5 2.5 0 1 1 0 3.5M20 10v8"/></svg>';
+  const TRIM_ICON = '<svg viewBox="0 0 24 24"><path d="M3 7h11M3 12h8M3 17h11"/><path d="M17 9l4 4M21 9l-4 4" /></svg>';
 
   E.builders.editMenu = (menu) => {
     const ls = loops(), ts = tabs();
+    const r = caret();
+    const scope = r && !r.collapsed ? 'Selection' : 'All';
     menu.append(
       E.item({ html: `${ICON.chordEd}<span>Insert Chord</span>`, onPick: insertChord }),
       E.item({
@@ -37,6 +94,17 @@
         html: `${ICON.tabEd}<span>Insert Tab</span>`, disabled: !ts.length,
         sub: (m) => ts.forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertTab(t.id) }))),
       }),
+      E.item({
+        html: `${STRUM_ICON}<span>Insert Strum</span>`, disabled: !strums().length,
+        sub: (m) => strums().forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertStrum(t.id) }))),
+      }),
+      E.item({ html: `${SECTION_ICON}<span>Insert Section</span>`, sub: sectionItems }),
+      E.item({ html: `${SECTION_ICON}<span>Renumber Verses</span>`, onPick: renumberVerses }),
+      E.sep(),
+      E.item({ html: `${CASE_ICON}<span>Lowercase</span>`, hint: scope, onPick: () => E.transformText('lower') }),
+      E.item({ html: `${CASE_ICON}<span>Uppercase</span>`, hint: scope, onPick: () => E.transformText('upper') }),
+      E.item({ html: `${CASE_ICON}<span>Capitalize</span>`, hint: scope, onPick: () => E.transformText('cap') }),
+      E.item({ html: `${TRIM_ICON}<span>Remove Trailing Spaces</span>`, hint: scope, onPick: () => E.transformText('trim') }),
     );
   };
   E.builders.toolsMenu = (menu) => {

@@ -434,6 +434,7 @@
   function voicings(name) {
     const key = `${tuningKeyOf(tuning)}|${name}`;
     if (cache.has(key)) return cache.get(key);
+    if (cache.size > 400) cache.clear();       // keep it small (another tuning, many chord names)
     const ch = parseChord(name);
     let list = [];
     const std = isStandard();
@@ -661,6 +662,13 @@
     for (const b of blocks()) {
       const text = b.textContent;
       const isHeading = /^H[1-3]$/.test(b.tagName);
+      // An empty line left after a strum pattern (or a new line typed after one) is an ordinary line again.
+      if (b.classList.contains('fn-strum') && !text.trim()) { b.classList.remove('fn-strum'); if (!b.classList.length) b.removeAttribute('class'); }
+      if (b.classList.contains('fn-strum')) {        // strum lines: "D   D U" isn't a line of D chords
+        ['fn-chordline', 'fn-lyric', 'fn-section', 'fn-tab'].forEach((c) => b.classList.remove(c));
+        prevChord = false;
+        continue;
+      }
       const chord = !isHeading && isChordLine(text);
       const section = !isHeading && !chord && SECTION_RE.test(text);
       const tabLine = !isHeading && !chord && !section && TAB_RE.test(text);
@@ -855,6 +863,8 @@
   const scBtn = $('scaleEditorBtn');
   const tabBtn = $('tabEditorBtn');
   const tunerBtn = $('tunerBtn');
+  const strumBtn = $('strumEditorBtn');
+  const overlayBtn = $('overlayBtn');
   function renderBar() {
     const box = $('chordControls');
     if (!box) return;
@@ -878,7 +888,9 @@
     if (edBtn) box.appendChild(edBtn);   // Chords, Scales and Tab Editor buttons after the dropdowns
     if (scBtn) box.appendChild(scBtn);
     if (tabBtn) box.appendChild(tabBtn);
+    if (strumBtn) box.appendChild(strumBtn);
     if (tunerBtn) box.appendChild(tunerBtn);
+    if (overlayBtn) box.appendChild(overlayBtn);
   }
   window.addEventListener('mygc:tuning-changed', renderBar);
   $('chCollapse').addEventListener('click', () => setPanel(!panelOpen));
@@ -1079,6 +1091,15 @@
     defaultIdx, setDefault, signature, tabSvg, getView: () => view, setView, showPanel: (v) => setPanel(v), isPanelOpen: () => panelOpen,
     TUNINGS, STANDARD, INSTRUMENTS, getCapo: () => capo, setCapo, soundsAs, getInstrument: () => instrument, setInstrument, getTuning: () => tuning.slice(), setTuning, tuningPreset, stringNames, midiName, cleanTuning,
     getLefty: () => lefty, setLefty,
+    // The chords in the notes, in order, each with the fingering used (for the video overlay).
+    songChords: () => {
+      const seen = new Map();
+      for (const o of occurrences()) {
+        const k = `${o.name}|${o.v}`;
+        if (!seen.has(k)) seen.set(k, { name: o.name, shape: voicings(o.name)[o.v] || null });
+      }
+      return [...seen.values()];
+    },
     _easy: EASY, _frets: shapeFrets,
   };
 })();

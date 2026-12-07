@@ -8,7 +8,7 @@
   document.dispatchEvent(new CustomEvent('mygc:replace'));
 
   const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-  const DEFAULT_WIDTH = 450;
+  const DEFAULT_WIDTH = 640;   // wide enough for every tool on the Editor's toolbar
   const MIN_WIDTH = 340;
   const MAX_WIDTH = 900;
   const ROOT_CLASS = 'mygc-docked';
@@ -65,6 +65,7 @@
     document.removeEventListener('mygc:replace', onReplaced);
     clearInterval(mainTimer);
     try { loop.reset(); } catch (_) {}                    // releases the speed lock, speed back to 100%
+    try { chordOverlay.hide(); } catch (_) {}
     if (host) { host.remove(); host = null; frame = null; }
     const root = document.documentElement;
     root.classList.remove(ROOT_CLASS);
@@ -124,8 +125,11 @@
   async function show() {
     if (host || gone) return;
     try {
-      const { dockWidth } = await chrome.storage.local.get('dockWidth');
-      if (Number(dockWidth)) width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Number(dockWidth)));
+      // dockWidth2: a width you dragged it to (the older dockWidth, from the narrower default, is ignored)
+      const { dockWidth2 } = await chrome.storage.local.get('dockWidth2');
+      if (Number(dockWidth2)) width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Number(dockWidth2)));
+      // never more than 60% of the window, so the video keeps room
+      width = Math.min(width, Math.max(MIN_WIDTH, Math.round(window.innerWidth * 0.6)));
     } catch (_) {}
     if (host) return;
     ensureStyle();
@@ -150,6 +154,7 @@
   function hide(resetPlayer = true) {
     if (!host) return;
     if (resetPlayer) loop.reset();
+    chordOverlay.hide();               // the editor that drew it is closing
     host.remove();
     host = null;
     frame = null;
@@ -171,7 +176,7 @@
         handle.removeEventListener('pointerup', up);
         handle.removeEventListener('pointercancel', up);
         if (host) host.classList.remove('mygc-resizing');
-        if (extensionAlive()) chrome.storage.local.set({ dockWidth: width });
+        if (extensionAlive()) chrome.storage.local.set({ dockWidth2: width });
         nudgeLayout();
       };
       handle.addEventListener('pointermove', move);
@@ -629,7 +634,140 @@
   })();
 
 
-  // ----- Captions (Tools ▸ Guess Lyrics) --------------------------------------
+  // ----- Chords on the video (the editor's overlay button) --------------------
+  // A small glass panel inside the player (so it shows in full screen too) with
+  // the song's chords and their fingerings. The charts arrive as SVG pictures
+  // and the names as text; nothing else is put into the page. Drag it by its
+  // title, × closes it. It goes away if the editor stops talking to it.
+  const chordOverlay = (() => {
+    let host = null, root = null, data = null, lastHeard = 0, pos = null, ro = null;
+    const player = () => document.getElementById('movie_player');
+    const CSS = `
+      :host { all: initial; position: absolute; z-index: 61; top: 12px; left: 12px; pointer-events: none; }
+      .box { pointer-events: auto; display: inline-flex; flex-direction: column; gap: 3px; max-width: var(--maxw, 60%);
+        padding: 4px 6px 5px; border-radius: 9px; color: #fff; font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+        background: rgba(18, 18, 22, .68); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+        box-shadow: 0 4px 18px rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); opacity: .96; }
+      .bar { display: flex; align-items: center; gap: 6px; cursor: move; user-select: none; padding: 0 1px; }
+      .t { font-weight: 700; font-size: 9.5px; letter-spacing: .5px; text-transform: uppercase; color: rgba(255,255,255,.75); }
+      .capo { font-size: 9.5px; font-weight: 700; color: #f0b35a; }
+      .x { margin-left: auto; width: 18px; height: 18px; border: 0; padding: 0; border-radius: 5px; background: transparent; color: rgba(255,255,255,.75);
+        font: 15px/18px system-ui, sans-serif; cursor: pointer; }
+      .x:hover { background: rgba(255,255,255,.16); color: #fff; }
+      .list { display: flex; flex-wrap: wrap; gap: 3px 6px; }
+      .card { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+      .n { font-weight: 700; font-size: var(--fs, 12px); white-space: nowrap; line-height: 1.1; }
+      .s { font-weight: 600; font-size: calc(var(--fs, 12px) - 2px); color: #f0b35a; margin-left: 3px; }
+      img { height: var(--h, 64px); width: auto; display: block; }
+      .empty { color: rgba(255,255,255,.7); font-size: 11.5px; padding: 2px 2px 3px; }
+    `;
+    function size() {
+      const p = player();
+      if (!p || !host) return;
+      const r = p.getBoundingClientRect();
+      // Small: each chart is about a tenth of the video's height.
+      const h = Math.round(Math.max(40, Math.min(76, r.height * 0.1)));
+      host.style.setProperty('--h', `${h}px`);
+      host.style.setProperty('--fs', `${Math.round(Math.max(10, Math.min(14, h * 0.22)))}px`);
+      host.style.setProperty('--maxw', `${Math.round(r.width * 0.7)}px`);
+      if (pos) place();
+    }
+    function place() {
+      const p = player();
+      if (!p || !host || !pos) return;
+      const pr = p.getBoundingClientRect(), b = host.getBoundingClientRect();
+      const left = Math.max(0, Math.min(pr.width - b.width, pos.x * pr.width));
+      const top = Math.max(0, Math.min(pr.height - b.height, pos.y * pr.height));
+      host.style.left = `${left}px`; host.style.top = `${top}px`;
+    }
+    function build() {
+      const p = player();
+      if (!p) return false;
+      if (host && host.parentNode === p) return true;
+      if (host) host.remove();
+      host = document.createElement('div');
+      host.id = 'mygc-chords';
+      root = host.attachShadow({ mode: 'closed' });
+      const style = document.createElement('style'); style.textContent = CSS;
+      const box = document.createElement('div'); box.className = 'box';
+      const bar = document.createElement('div'); bar.className = 'bar'; bar.title = 'Drag to move';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = 'Chords';
+      const capo = document.createElement('span'); capo.className = 'capo';
+      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '×'; x.title = 'Hide the chords';
+      const list = document.createElement('div'); list.className = 'list';
+      bar.append(t, capo, x); box.append(bar, list); root.append(style, box);
+      // Clicks on the panel stay on the panel (they don't pause the video).
+      ['click', 'dblclick', 'mousedown', 'pointerdown', 'mouseup', 'keydown'].forEach((ev) => box.addEventListener(ev, (e) => e.stopPropagation()));
+      x.addEventListener('click', () => { hide(); tellEditorClosed(); });
+      bar.addEventListener('pointerdown', (e) => {
+        if (e.target === x || e.button !== 0) return;
+        e.preventDefault();
+        bar.setPointerCapture(e.pointerId);
+        const pr = player().getBoundingClientRect(), b = host.getBoundingClientRect();
+        const dx = e.clientX - b.left, dy = e.clientY - b.top;
+        const move = (ev) => {
+          pos = { x: (ev.clientX - dx - pr.left) / pr.width, y: (ev.clientY - dy - pr.top) / pr.height };
+          place();
+        };
+        const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+        bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+      });
+      p.appendChild(host);
+      if (ro) ro.disconnect();
+      ro = new ResizeObserver(size); ro.observe(p);
+      size();
+      return true;
+    }
+    const okSrc = (s) => typeof s === 'string' && s.startsWith('data:image/svg+xml') && s.length < 30000;
+    const txt = (s, n) => String(s || '').slice(0, n);
+    function render() {
+      if (!data || !build()) return;
+      const list = root.querySelector('.list');
+      root.querySelector('.capo').textContent = data.capo ? `Capo ${data.capo}` : '';
+      list.textContent = '';
+      if (!data.chords.length) {
+        const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No chords in your notes yet';
+        list.appendChild(e);
+      }
+      data.chords.forEach((c) => {
+        const card = document.createElement('div'); card.className = 'card';
+        const n = document.createElement('div'); n.className = 'n'; n.textContent = txt(c.name, 24);
+        // with a capo: the chord it sounds as, small, beside the shape's name
+        if (c.sounds) { const s2 = document.createElement('span'); s2.className = 's'; s2.textContent = txt(c.sounds, 24); s2.title = `sounds as ${txt(c.sounds, 24)}`; n.appendChild(s2); }
+        card.appendChild(n);
+        if (okSrc(c.src)) { const img = document.createElement('img'); img.alt = ''; img.src = c.src; card.appendChild(img); }
+        list.appendChild(card);
+      });
+      size();
+    }
+    function hide() {
+      data = null;
+      if (ro) { ro.disconnect(); ro = null; }
+      if (host) { host.remove(); host = null; root = null; }
+    }
+    function tellEditorClosed() {
+      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ mygc: 'overlay-closed' }, EXT_ORIGIN);
+      try { chrome.runtime.sendMessage({ type: 'mygc:overlayClosed' }).catch(() => {}); } catch (_) {}
+    }
+    function update(d) {
+      lastHeard = Date.now();
+      if (!d || typeof d !== 'object') return;
+      if (d.ping) { if (data) build(); return; }
+      if (!d.on) { hide(); return; }
+      const chords = Array.isArray(d.chords) ? d.chords.slice(0, 40).filter((c) => c && typeof c === 'object') : [];
+      data = { capo: Math.max(0, Math.min(12, d.capo | 0)), chords };
+      render();
+    }
+    // YouTube rebuilds the player now and then, and the editor may be closed.
+    setInterval(() => {
+      if (!data) return;
+      if (Date.now() - lastHeard > 15000) { hide(); return; }
+      if (!host || host.parentNode !== player()) render();
+    }, 2000);
+    return { update, hide };
+  })();
+
+  // ----- Captions (Edit ▸ Insert Captions/Subtitles) --------------------------------------
   // page-bridge.js reads them from YouTube's player; this passes them along.
   const captionJobs = new Map();
   window.addEventListener('message', (e) => {
@@ -659,6 +797,7 @@
       tempo.guess(d.secs).then((result) => target.postMessage({ mygc: 'tempo', reqId: d.reqId, result }, EXT_ORIGIN));
     }
     else if (d.mygc === 'tempo-cancel') tempo.cancel();
+    else if (d.mygc === 'overlay') chordOverlay.update(d);
     else if (d.mygc === 'captions' && typeof d.reqId === 'string') {
       const target = frame.contentWindow;
       getCaptions(d.videoId).then((result) => target.postMessage({ mygc: 'captions', reqId: d.reqId, result }, EXT_ORIGIN));
@@ -677,6 +816,7 @@
       return true;
     }
     if (msg.type === 'mygc:tempoCancel') { tempo.cancel(); sendResponse({ ok: true }); return; }
+    if (msg.type === 'mygc:overlay') { chordOverlay.update(msg); sendResponse({ ok: true }); return; }
     if (msg.type === 'mygc:toggleDock') { host ? hide() : show(); }
     else if (msg.type === 'mygc:showDock') show();
     else if (msg.type === 'mygc:hideDock') hide(!msg.keepPlayer);

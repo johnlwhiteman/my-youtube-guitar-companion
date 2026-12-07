@@ -1,45 +1,81 @@
-# My YouTube Guitar Companion
+# 🎸 My YouTube Guitar Companion
 
 <img src="icons/icon128.png" alt="" width="96" align="right">
 
-A Chrome extension for learning guitar, bass and ukulele from YouTube. Loop and slow down any part of a song, write chords over lyrics, and use the built-in tabs, metronome and tuner. Notes are saved per video.
+**Learn songs from YouTube, right beside the video.** Loop the hard part, slow it down, write the chords over the lyrics, and keep the chords, tabs and strum patterns for each song in one place. Made for guitar, bass and ukulele.
 
 > **Disclaimer:** This is a personal project. It is **not supported**, comes with no warranty, and may stop working if YouTube or Chrome change. **Use it at your own risk.**
 
-## How to use it
+## ✨ What it does
+
+- 🔁 **Looper:** A–B loops, 7–500% speed with the pitch kept, a pause between loops, and speed that climbs each time round.
+- 📝 **Song notes:** chords over lyrics, section labels ([Intro], [Verse 2], [Chorus]), fonts, colors, highlighter. Saved for each video, printable as PDF.
+- 💬 **Captions as lyrics:** drop the video's captions or subtitles into your notes as lyric lines.
+- 🎼 **Chord Editor:** a big chord library with every fingering, plus your own shapes. Any tuning, any capo.
+- 🌈 **Scale Editor:** scales and modes on the fretboard, by position, with the tab underneath.
+- 🎚️ **Tab Editor:** write riffs and solos as tab, with bends, slides and hammer-ons. Export to Guitar Pro.
+- ↕️ **Strum Editor:** strum patterns as counts with arrows *and* as music notation. 30+ presets you can hear before you pick one, accents, mutes and rests.
+- 🐱 **Metronome:** a lucky cat that waves on the beat. Tap or let it guess the BPM, and it follows the video's speed.
+- 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included.
+- 🔑 **Key Finder:** play any note against the song, or let it play every note in turn, to find the key by ear.
+- 📺 **Chords on the video:** a small panel over the video with the song's chords and fingerings.
+- 💾 **Back up and export:** everything to one file, and tabs to Guitar Pro (`.gp3`).
+
+![The companion: loops, chords over lyrics and the song's chord charts](docs/screenshots/main.png)
+
+## 🚀 How to use it
 
 1. **Install:** download or clone this repo, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose this folder.
-2. **Open a song on YouTube** and click the lucky-cat icon in Chrome's toolbar. The companion opens beside the video (docked, or in its own window).
-3. **Take notes:** type chords on one line and the lyrics under it, or use **Tools ▸ Guess Lyrics** to pull them from the video's captions.
-4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Change **Speed** to slow it down without changing the pitch.
-5. **Keep time:** open **Metronome**, then **Tap** along or **Guess** the BPM. Each loop can keep its own tempo.
-6. **Tune up:** **Tools ▸ Tuner** plays each string of your tuning.
-7. **Save:** click **Save**. Everything is kept per video. **File ▸ Export** backs it all up to one file.
+2. **Open a song on YouTube** and click the lucky-cat icon in Chrome's toolbar. The companion opens beside the video.
+3. **Take notes:** type chords on one line and the lyrics under it, or use **Edit ▸ Insert Captions/Subtitles**.
+4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Lower **Speed** to slow it down without changing the pitch.
+5. **Open the tools:** **Tools ▸ Editors** has the Chord, Scale, Tab and Strum editors; **Tools** also opens the Metronome, Tuner and Key Finder, each in its own little window.
+6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Back Up** saves everything to one file.
 
 Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
 
-## Screenshots
+## 📸 A look around
 
-| | |
+### The editor and the looper
+Loops at the top, your notes below. Chord names over the lyrics are found automatically.
+
+<img src="docs/screenshots/editor-looper.png" alt="The looper above the song notes" width="420">
+
+### Chord Editor
+Every fingering for a chord, easiest first. Jump between the four editors from the title bar.
+
+![Chord Editor](docs/screenshots/chord-editor.png)
+
+### Scale Editor
+Scales and modes across the whole neck or one position at a time, with the tab underneath.
+
+![Scale Editor](docs/screenshots/scale-editor.png)
+
+### Tab Editor
+Write tab like text, measure by measure. Insert it into your notes or export it to Guitar Pro.
+
+![Tab Editor](docs/screenshots/tab-editor.png)
+
+### Strum Editor
+The counts with arrows above and the same pattern in music notation below. Edit either one and the other follows. Hear it on any chord, at any BPM.
+
+![Strum Editor](docs/screenshots/strum-editor.png)
+
+### Metronome, Tuner and Key Finder
+Small windows you can move anywhere and close when you're done.
+
+| 🐱 Metronome | 🎯 Tuner |
 |---|---|
-| ![Notes with chords over lyrics, a loop and the Chords toolbox](docs/screenshots/main.png) | ![Chord Editor](docs/screenshots/chords.png) |
-| Chords over lyrics, loops and chord charts | The Chord Editor |
-| ![Loops and the metronome](docs/screenshots/loops-metronome.png) | ![The tuner](docs/screenshots/tuner.png) |
-| A–B loops and the lucky-cat metronome | The tuner |
+| ![Metronome](docs/screenshots/metronome.png) | ![Tuner](docs/screenshots/tuner.png) |
 
-## Features
+**🔑 Key Finder**
 
-- **Notes per video:** chords over lyrics, section labels, fonts, colors, highlighter; save as PDF or print.
-- **Loops:** A–B loops, 7–500% speed with pitch kept, delay between loops, speed that rises each loop.
-- **Chords, scales and tabs:** chord library and editor, scale library on the fretboard, tab editor; Guitar, Guitar 7, Bass and Ukulele, any tuning, capo.
-- **Metronome:** tap tempo, BPM guessing, eight sounds, accents; follows the video's speed.
-- **Tuner:** plucked-string or steady-tone reference notes, adjustable A4.
-- **Guess Lyrics:** from the video's captions or subtitles.
+![Key Finder](docs/screenshots/key-finder.png)
 
-## Privacy
+## 🔒 Privacy
 
-Everything stays on your computer. Nothing is tracked or uploaded. It only talks to YouTube (video titles, and captions for Guess Lyrics).
+Everything stays on your computer. Nothing is tracked or uploaded. It only talks to YouTube (video titles and details, and captions for Insert Captions/Subtitles).
 
-## License
+## 📄 License
 
 MIT, © 2026 John L. Whiteman. See [LICENSE](LICENSE) and [CITATION.cff](CITATION.cff). Uses [pdfmake](https://github.com/bpampuch/pdfmake) (MIT) and fonts under the SIL Open Font License.

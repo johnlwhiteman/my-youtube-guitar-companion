@@ -44,7 +44,30 @@
     </button>
     <button class="lp-play lp-save" id="vdSave" title="Save" disabled>Save</button>
   </section>
+  <!-- New (never saved) video: a quiet reminder -->
+  <div class="vd-hint" id="vdHint" role="status" hidden>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>
+    <span>New video: press <b>Save</b> to keep your notes and loops. After that, changes save automatically.</span>
+    <button class="vd-hint-x" id="vdHintClose" title="Hide" aria-label="Hide"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
 
+  <div class="chordbar" id="chordBar" aria-label="Chord Settings">
+    <span class="cb-controls" id="chordControls"></span>
+    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chord Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scale Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tab Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="strumEditorBtn" title="Strum Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M5 3v11M2.5 11.5L5 14l2.5-2.5" class="ln"/><path d="M12 14V3M9.5 5.5L12 3l2.5 2.5" class="ln"/><path d="M17 4l4 4M21 4l-4 4" class="ln"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+  </div>
+
+  <!-- ===== Editor title row: show/hide the formatting tools and the notes (panels.js) ===== -->
   <section class="loops collapsed" id="loops" aria-label="Loops">
     <!-- Title + live time -->
     <div class="lp-head">
@@ -199,21 +222,12 @@
   </section>
 
   <!-- ===== Chord settings: Instrument · Tuning · Show, and the Chords toolbox button ===== -->
-  <div class="chordbar" id="chordBar" aria-label="Chord Settings">
-    <span class="cb-controls" id="chordControls"></span>
-    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chord Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scale Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tab Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="tunerBtn" title="Tuner">
-      <svg viewBox="0 0 24 24" class="tn-icon"><path d="M9 2v8a3 3 0 0 0 6 0V2"/><path d="M12 13v9"/><path d="M19 5.5c1 1 1.6 2.4 1.6 3.9M20.6 3c1.6 1.6 2.6 3.9 2.6 6.4" class="tn-waves"/></svg>
-    </button>
-  </div>
+  <section class="metro editor-sec" id="editorSec" aria-label="Editor">
+    <div class="mt-head">
+      <button class="lp-collapse" id="edCollapse" title="Show/Hide Editor" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="lp-title mt-title" id="edTitle">Editor</span>
+    </div>
+  </section>
 
   <!-- ===== Formatting toolbar ===== -->
   <div class="toolbar" role="toolbar" aria-label="Formatting">
@@ -227,6 +241,10 @@
 
       <span class="sep"></span>
 
+      <button class="select-btn section-select" id="sectionBtn" data-menu="sectionMenu" title="Insert a section label ([Intro], [Verse 2], [Chorus] …)">
+        <span class="section-label">Section</span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>
+      </button>
       <button class="select-btn font-select" id="fontBtn" data-menu="fontMenu" title="Font">
         <span class="font-label" id="fontLabel">Roboto Mono</span>
         <svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>
@@ -300,6 +318,7 @@
   <div class="menu" id="loopMenu" role="menu"></div>
   <div class="menu" id="videoMenu" role="menu"></div>
   <div class="menu" id="metroMenu" role="menu"></div>
+  <div class="menu" id="sectionMenu" role="menu"></div>
   <div class="menu" id="fontMenu" role="menu"></div>
   <div class="menu" id="sizeMenu" role="menu"></div>
   <div class="menu" id="blockMenu" role="menu"></div>
@@ -308,16 +327,6 @@
   <div class="menu" id="hlMenu" role="menu"></div>
 
   <!-- Unsaved changes when switching videos -->
-  <div class="modal-backdrop" id="leaveModal" hidden>
-    <div class="modal" role="dialog" aria-labelledby="leaveTitle">
-      <h2 id="leaveTitle">Save changes?</h2>
-      <p id="leaveText"></p>
-      <div class="modal-actions">
-        <button class="pv-btn" id="leaveDiscard">Don’t save</button>
-        <button class="pv-btn primary" id="leaveSave">Save</button>
-      </div>
-    </div>
-  </div>
 
   <!-- About dialog -->
   <div class="modal-backdrop" id="aboutModal" hidden>
@@ -351,5 +360,10 @@
   <script src="lyrics.js"></script>
   <script src="metronome.js"></script>
   <script src="tuner.js"></script>
+  <script src="overlay.js"></script>
+  <script src="gpexport.js"></script>
+  <script src="panels.js"></script>
+  <script src="songinfo.js"></script>
+  <script src="strums.js"></script>
 </body>
 </html>

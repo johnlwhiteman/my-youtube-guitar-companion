@@ -11,7 +11,7 @@
 //     catches the rest.
 // During ads YouTube is left alone. When My YouTube Guitar Companion lets go, everything is put back.
 // Messages: window.postMessage with source "mygc" (in) / "mygc-page" (out).
-// Also reads the video's captions on request (Tools ▸ Guess Lyrics).
+// Also reads the video's captions on request (Edit ▸ Insert Captions/Subtitles).
 (() => {
   // A newer copy (after an extension update) tells older copies to switch off.
   const myId = Math.random().toString(36).slice(2);
@@ -124,7 +124,7 @@
     } catch (_) { /* player API not ready */ }
   }
 
-  // ----- Captions (for Tools ▸ Guess Lyrics) --------------------------------
+  // ----- Captions (for Edit ▸ Insert Captions/Subtitles) --------------------------------
   // Reads the video's caption tracks from the player and downloads the best one
   // (captions someone wrote before auto-generated ones; the browser's language
   // first). Only text and times go back to My YouTube Guitar Companion.
