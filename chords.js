@@ -654,6 +654,63 @@
   }
 
   // ---------------------------------------------------------------------------
+  // [Chords] in the notes: a picture of each chord in the song, one image per
+  // chord (so each can be moved, copied or deleted like any picture).
+  // ---------------------------------------------------------------------------
+  const PIC_STYLE = `
+    text { stroke: none; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+    .ch-str, .ch-fret { stroke: #8a8a86; stroke-width: 1; }
+    .ch-nut { stroke: #1b1b1b; stroke-width: 3.5; }
+    .ch-capo { stroke: #c27a12; stroke-width: 4.5; stroke-linecap: round; }
+    .ch-dot { fill: #2f80ed; stroke: none; }
+    .ch-dot.root { fill: #e5484d; }
+    .ch-fing { fill: #fff; font-size: 7.5px; font-weight: 700; }
+    .ch-open { fill: #1b1b1b; font-size: 9px; }
+    .ch-open.root { fill: #e5484d; font-weight: 700; }
+    .ch-x { fill: #1b1b1b; font-size: 11px; font-weight: 700; }
+    .ch-base { fill: #6b6b66; font-size: 8px; }
+    .ch-none { fill: #999; font-size: 10px; }`;
+  /** One chord as a picture: its name over its chart, on white (for the notes, print and PDF). */
+  function chordPicture(name, v) {
+    const list = voicings(name);
+    const svg = diagram(list[v] || list[0] || null, name);
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const [, , W, H] = (svg.getAttribute('viewBox') || '0 0 104 100').split(/\s+/).map(Number);
+    const st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    st.textContent = PIC_STYLE;
+    svg.insertBefore(st, svg.firstChild);
+    svg.setAttribute('width', String(W)); svg.setAttribute('height', String(H));
+    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = 2, nameH = 18, w = Math.round(W * 0.82), h = Math.round(H * 0.82);
+        const cv = document.createElement('canvas');
+        cv.width = w * k; cv.height = (h + nameH) * k;
+        const g = cv.getContext('2d');
+        g.scale(k, k);
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h + nameH);
+        g.fillStyle = '#1b1b1b'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '700 13px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+        g.fillText(prettyName(name), w / 2, nameH / 2 + 2);
+        g.drawImage(img, 0, nameH, w, h);
+        resolve({ src: cv.toDataURL('image/png'), width: w, name });
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+  /** Pictures of the song's chords, in the order they first appear (each shape once). */
+  async function chordPictures() {
+    const seen = new Map();
+    for (const o of occurrences()) { const k = `${o.name}|${o.v}`; if (!seen.has(k)) seen.set(k, o); }
+    const out = [];
+    for (const { name, v } of seen.values()) { const p = await chordPicture(name, v); if (p) out.push(p); }
+    return out;
+  }
+  const prettyName = (n) => String(n).replace(/#/g, '♯').replace(/b(?=\d|$|\/|m|M|s|a|d)/g, '♭');
+
+  // ---------------------------------------------------------------------------
   // Chord lines in the notes
   // ---------------------------------------------------------------------------
   const blocks = () => editor.querySelectorAll(':scope > p, :scope > div, :scope > h1, :scope > h2, :scope > h3, :scope > blockquote');
@@ -671,8 +728,11 @@
       }
       const chord = !isHeading && isChordLine(text);
       const section = !isHeading && !chord && SECTION_RE.test(text);
+      if (b.classList.contains('fn-chordsbar')) b.classList.remove('fn-chordsbar');   // (an older version's marker)
       const tabLine = !isHeading && !chord && !section && TAB_RE.test(text);
       const lyric = !isHeading && !chord && !section && prevChord && text.trim() !== '';
+      const blank = !isHeading && !text.trim() && !b.querySelector('img, hr');   // an empty line (spacing between lines skips these)
+      if (b.classList.contains('fn-blank') !== blank) b.classList.toggle('fn-blank', blank);
       if (b.classList.contains('fn-chordline') !== chord) b.classList.toggle('fn-chordline', chord);
       if (b.classList.contains('fn-lyric') !== lyric) b.classList.toggle('fn-lyric', lyric);
       if (b.classList.contains('fn-section') !== section) b.classList.toggle('fn-section', section);
@@ -788,6 +848,35 @@
   // ---------------------------------------------------------------------------
   const panel = $('chordPanel');
   let panelOpen = false;
+  // In alphabetical order (A, Am, A7, B♭ …), two to a row
+  const byName = (list) => list.slice().sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || a.v - b.v);
+  // Chart size, yours to change with − / + at the top of the panel
+  const SIZES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3];
+  let chSize = 0.7;
+  function sizePanel() {
+    const k = widthScale();
+    const card = Math.round((44 + 60 * k) * chSize);            // a 6-string chart, at this size
+    const root = document.documentElement.style;
+    root.setProperty('--ch-card-w', `${card}px`);
+    // two cards (+ their padding and borders) + the gap + the panel's padding and a thin scrollbar
+    root.setProperty('--ch-panel-w', `${2 * (card + 14) + 6 + 26}px`);
+    const minus = panel.querySelector('.ch-size [data-d="-1"]'), plus = panel.querySelector('.ch-size [data-d="1"]');
+    if (minus) minus.disabled = chSize <= SIZES[0];
+    if (plus) plus.disabled = chSize >= SIZES[SIZES.length - 1];
+  }
+  {
+    const box = document.createElement('div');
+    box.className = 'ch-size';
+    box.innerHTML = '<button type="button" data-d="-1" title="Smaller charts" aria-label="Smaller charts">−</button><button type="button" data-d="1" title="Larger charts" aria-label="Larger charts">+</button>';
+    box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const i = Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(chSize) + +b.dataset.d));
+      chSize = SIZES[i];
+      E.store.set({ chordPanelSize: chSize }).catch(() => {});
+      sizePanel();
+    }));
+    panel.querySelector('.ch-head').appendChild(box);
+    E.store.get('chordPanelSize').then((r) => { if (r && SIZES.includes(r.chordPanelSize)) chSize = r.chordPanelSize; sizePanel(); }).catch(() => {});
+  }
   function renderPanel() {
     if (!panelOpen) return;
     const p = tuningPreset();
@@ -808,7 +897,7 @@
       return;
     }
     if (seen.size && extra.length) heading('In song');
-    for (const { name, v } of seen.values()) {
+    for (const { name, v } of byName([...seen.values()])) {
       const card = document.createElement('div');
       card.className = 'ch-card';
       // Changing a card changes every chord in the notes that looks like it.
@@ -826,7 +915,7 @@
     }
     // Picked chords that aren't in the song (these can be removed)
     if (extra.length) heading('Unused');
-    for (const t of extra) {
+    for (const t of byName(extra)) {
       const card = document.createElement('div');
       card.className = 'ch-card';
       const v = wrapIdx(t.name, t.v);
@@ -902,8 +991,7 @@
     const k = widthScale();
     if (k === lastScale) return;
     lastScale = k;
-    // a 6-string chart is 44 + 5 × 12k wide (viewBox) at 100px tall; + card and panel padding and a thin scrollbar
-    document.documentElement.style.setProperty('--ch-panel-w', `${Math.round(44 + 60 * k + 44)}px`);
+    sizePanel();
     hidePop();
     renderPanel();
   }
@@ -1059,33 +1147,67 @@
   });
 
   // Name a set of notes (for custom chords): "G/B", "Am7", …
-  function nameFor(frets) {
+  // What chord a shape is: the likeliest names first (the bass note as root first), up to `max`.
+  function namesFor(frets, max = 4) {
     const snd = frets.map((f, i) => (f >= 0 && tuning[i] != null ? (tuning[i] + f) % 12 : null)).filter((x) => x != null);
-    if (!snd.length) return '';
+    if (!snd.length) return [];
     const pcs = new Set(snd);
     const bass = snd[0];
     const order = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', '5', '6', 'm6', 'add9', 'madd9', '9', 'm9', 'maj9', 'dim', 'dim7', 'm7b5', 'aug', '7sus4', 'mmaj7', '11', '13', '7b9', '7#9', '7b5', '7#5', '69'];
+    const out = [];
     for (const pref of [bass, ...pcs]) {
       for (const t of order) {
         const iv = TYPES[t];
         const tones = new Set(iv.map((x) => (pref + x) % 12));
         const need = iv.filter((x, k) => !(iv.length >= 4 && x === 7 && k > 0)).map((x) => (pref + x) % 12);
         if ([...pcs].every((p) => tones.has(p)) && need.every((p) => pcs.has(p))) {
-          const names = SHARP_NAMES;
-          return names[pref] + t + (bass !== pref ? `/${names[bass]}` : '');
+          const nm = SHARP_NAMES[pref] + t + (bass !== pref ? `/${SHARP_NAMES[bass]}` : '');
+          if (!out.includes(nm)) out.push(nm);
+          break;                                    // the simplest name for this root
         }
       }
+      if (out.length >= max) break;
     }
-    return '';
+    return out;
   }
+  const nameFor = (frets) => namesFor(frets, 1)[0] || '';
 
   // A shape's signature, low string first: x32010 (with dashes once a fret goes past 9: x-10-12-…)
   const signature = (v) => { const p = v.frets.map((f) => (f < 0 ? 'x' : String(f))); return p.some((x) => x.length > 1) ? p.join('-') : p.join(''); };
 
   classify();
+  // ---------------------------------------------------------------------------
+  // Lyrics Only: an icon on the formatting toolbar hides the chord lines, tabs,
+  // strum patterns and pictures. Only how the notes look; nothing in them changes.
+  // ---------------------------------------------------------------------------
+  let lyricsOnly = false;
+  const LYR_ICON = '<svg viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/><path d="M17 15.5c0-1 .7-1.5 1.5-1.5s1.5.6 1.5 1.4c0 1.6-3 1.6-3 4.1h3" stroke-width="1.4"/></svg>';
+  function setLyricsOnly(v, save = true) {
+    lyricsOnly = !!v;
+    document.documentElement.classList.toggle('lyrics-only', lyricsOnly);
+    const b = $('lyricsOnlyBtn');
+    if (b) { b.classList.toggle('lyr-on', lyricsOnly); b.setAttribute('aria-pressed', String(lyricsOnly)); }
+    if (save) E.store.set({ notesLook: { lyricsOnly } }).catch(() => {});
+  }
+  {
+    const bar = $('tbScroll');
+    if (bar) {
+      const sepEl = document.createElement('span'); sepEl.className = 'sep';
+      const b = document.createElement('button');
+      b.className = 'tb-btn'; b.id = 'lyricsOnlyBtn'; b.type = 'button';
+      b.title = 'Lyrics Only: hide the chords, tabs, strum patterns and pictures (click again to show them)';
+      b.setAttribute('aria-pressed', 'false');
+      b.innerHTML = LYR_ICON;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', () => { setLyricsOnly(!lyricsOnly); if (lyricsOnly) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted).'); });
+      bar.append(sepEl, b);
+    }
+  }
+  E.store.get('notesLook').then((r) => setLyricsOnly(!!(r && r.notesLook && r.notesLook.lyricsOnly === true), false)).catch(() => {});
+
   // Shared with the chord library window and tests.
   window.FretChords = {
-    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
+    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, namesFor, chordPictures, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
     customs: () => customs.slice(), addCustom, deleteCustom, useCustoms, cleanCustom,
     toolbox: () => toolbox.slice(), addToToolbox, removeFromToolbox, cleanToolbox,
     defaultIdx, setDefault, signature, tabSvg, getView: () => view, setView, showPanel: (v) => setPanel(v), isPanelOpen: () => panelOpen,

@@ -266,16 +266,6 @@
       E.toast(`Export failed: ${e.message}`, true);
     }
   }
-  const prev = E.builders.fileMenu;
-  E.builders.fileMenu = (menu) => {
-    if (prev) prev(menu);
-    const ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M7.5 13h9M7.5 15.5h9M7.5 18h9" stroke-width="1.2"/></svg>';
-    const it = E.item({
-      html: `${ICON}<span>Export</span>`,
-      sub: (m) => m.appendChild(E.item({ html: '<span>Guitar Pro</span>', hint: '.gp3', onPick: exportGp })),
-    });
-    // after Back Up
-    const after = [...menu.children].find((x) => /Back Up/.test(x.textContent));
-    if (after && after.nextSibling) menu.insertBefore(it, after.nextSibling); else menu.appendChild(it);
-  };
+  // File ▸ Export ▸ Tabs As Guitar Pro (the File menu is in editor.js)
+  window.FretGpExport = exportGp;
 })();

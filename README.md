@@ -9,7 +9,7 @@
 ## ✨ What it does
 
 - 🔁 **Looper:** A–B loops, 7–500% speed with the pitch kept, a pause between loops, and speed that climbs each time round.
-- 📝 **Song notes:** chords over lyrics, section labels ([Intro], [Verse 2], [Chorus]), fonts, colors, highlighter. Saved for each video, printable as PDF.
+- 📝 **Your notes:** chords over lyrics, section labels ([Intro], [Verse 2], [Chorus]), fonts, colors, highlighter. Saved for each video, printable as PDF.
 - 💬 **Captions as lyrics:** drop the video's captions or subtitles into your notes as lyric lines.
 - 🎼 **Chord Editor:** a big chord library with every fingering, plus your own shapes. Any tuning, any capo.
 - 🌈 **Scale Editor:** scales and modes on the fretboard, by position, with the tab underneath.
@@ -18,8 +18,10 @@
 - 🐱 **Metronome:** a lucky cat that waves on the beat. Tap or let it guess the BPM, and it follows the video's speed.
 - 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included.
 - 🔑 **Key Finder:** play any note against the song, or let it play every note in turn, to find the key by ear.
+- 🔗 **Song Notes:** your own notes for each song, plus links with your labels (lesson, tabs, cover …) that open in a new window.
 - 📺 **Chords on the video:** a small panel over the video with the song's chords and fingerings.
-- 💾 **Back up and export:** everything to one file, and tabs to Guitar Pro (`.gp3`).
+- 💾 **Save, export and import:** a song as PDF or Word, every song to one backup file, and tabs to Guitar Pro (`.gp3`).
+- 🎤 **Lyrics only:** hide the chords with one click, and space the lyrics one or two lines apart.
 
 ![The companion: loops, chords over lyrics and the song's chord charts](docs/screenshots/main.png)
 
@@ -30,7 +32,7 @@
 3. **Take notes:** type chords on one line and the lyrics under it, or use **Edit ▸ Insert Captions/Subtitles**.
 4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Lower **Speed** to slow it down without changing the pitch.
 5. **Open the tools:** **Tools ▸ Editors** has the Chord, Scale, Tab and Strum editors; **Tools** also opens the Metronome, Tuner and Key Finder, each in its own little window.
-6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Back Up** saves everything to one file.
+6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Export ▸ All Songs** saves every song to one file (**Import** reads it back); **File ▸ Save** makes a PDF or Word document of a song.
 
 Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
 

@@ -63,13 +63,93 @@
     });
     E.toast(changed ? `Renumbered ${changed} verse${changed === 1 ? '' : 's'} (${labels.length} in all)` : `Your ${labels.length} verse${labels.length === 1 ? ' is' : 's are'} already numbered 1–${labels.length}`);
   }
+  // Space the whole song evenly: `n` empty lines between lines of lyrics (a chord line
+  // stays right over its lyric), n + 1 before each section label, none right under a
+  // label, and none inside a tab, a strum pattern or a row of pictures. One Undo puts it back.
+  function spaceLines(n) {
+    E.closeMenus();
+    if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
+    const all = [...editorEl.children];
+    const isBlank = (b) => !/^H[1-6]$/.test(b.tagName) && b.tagName !== 'HR' && !b.textContent.trim() && !b.querySelector('img, hr');
+    const content = all.filter((b) => !isBlank(b));
+    if (!content.length) { E.toast('Nothing to space yet.'); return; }
+    const kind = (b) => {
+      if (/^H[1-6]$/.test(b.tagName)) return 'head';
+      const c = b.classList;
+      if (c.contains('fn-section')) return 'section';
+      if (c.contains('fn-chordline')) return 'chord';
+      if (c.contains('fn-tab')) return 'tab';
+      if (c.contains('fn-strum')) return 'strum';
+      if (b.querySelector('img') && !b.textContent.trim()) return 'pic';
+      return 'text';
+    };
+    const gapBefore = (prev, cur) => {
+      const a = kind(prev), k = kind(cur);
+      if (a === 'head') return k === 'section' ? 0 : 0;
+      if (k === 'section') return n + 1;
+      if (a === 'section' || a === 'chord') return 0;              // a label over its part, a chord over its words
+      if (a === k && (k === 'tab' || k === 'strum' || k === 'pic')) return 0;
+      return n;
+    };
+    let changed = 0;
+    E.asOneStep(() => {
+      all.filter(isBlank).forEach((b) => { b.remove(); changed++; });
+      for (let i = 1; i < content.length; i++) {
+        const g = gapBefore(content[i - 1], content[i]);
+        for (let k = 0; k < g; k++) { const p = document.createElement('p'); p.appendChild(document.createElement('br')); content[i].before(p); changed++; }
+      }
+    });
+    E.toast(n === 0 ? 'No empty lines between lyrics; one before each section' : `${n === 1 ? 'One empty line' : 'Two empty lines'} between lyrics; ${n + 1} before each section`);
+  }
   function sectionItems(m) {
     [['Intro'], ['Verse'], ['Verse #'], ['Chorus']].forEach(([label]) =>
       m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, hint: label === 'Verse #' ? 'next number' : '', onPick: () => insertSection(label === 'Verse #' ? `Verse ${nextVerse()}` : label) })));
     m.appendChild(E.sep());
     ['Pre-Chorus', 'Bridge', 'Solo', 'Outro'].forEach((label) =>
       m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, onPick: () => insertSection(label) })));
+    m.appendChild(E.sep());
+    m.appendChild(E.item({ html: '<span class="sub-name">[Chords]</span>', hint: 'chord charts', onPick: insertChordsBar }));
   }
+  // [Chords]: a picture of each chord in the song, five to a row, at the top of the notes
+  // (under the title). Each is its own picture: move, copy or delete it like any other.
+  const CHORDS_LINE = /^\s*\[\s*chords\s*\]\s*$/i;
+  async function chordRowsHtml() {
+    const pics = window.FretChords && window.FretChords.chordPictures ? await window.FretChords.chordPictures() : [];
+    if (!pics.length) return '';
+    const img = (p) => `<img class="fn-img fn-chordpic" alt="${esc(p.name)} chord" style="width:${p.width}px" src="${p.src}">`;
+    const rows = [];
+    for (let k = 0; k < pics.length; k += 5) rows.push(`<p>${pics.slice(k, k + 5).map(img).join(' ')}</p>`);
+    return rows.join('');
+  }
+  async function insertChordsBar() {
+    E.closeMenus();
+    const html = await chordRowsHtml();
+    if (!html) { E.toast('No chords yet: write them over your lyrics (like  G   D   Em   C), then add [Chords].'); return; }
+    const first = [...editorEl.children].find((b) => !/^H[1-3]$/.test(b.tagName));
+    const r = document.createRange();
+    if (first) r.setStart(first, 0); else { r.selectNodeContents(editorEl); r.collapse(false); }
+    r.collapse(true);
+    E.insertHtml(`<p>[Chords]</p>${html}`, r);
+    E.toast('Added the song’s chords under [Chords]');
+  }
+  // Typing [Chords] on a line and pressing Enter fills in the pictures under it.
+  editorEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return;
+    const node = sel.anchorNode;
+    const block = node && (node.nodeType === 1 ? node : node.parentElement).closest('#editor > p, #editor > div');
+    if (!block || !CHORDS_LINE.test(block.textContent)) return;
+    const atEnd = document.createRange(); atEnd.selectNodeContents(block); atEnd.setStart(sel.anchorNode, sel.anchorOffset);
+    if (atEnd.toString().trim()) return;                    // only with the caret at the end of the line
+    e.preventDefault();
+    chordRowsHtml().then((html) => {
+      const r = document.createRange(); r.selectNodeContents(block); r.collapse(false);
+      if (!html) { E.insertLines([''], r); E.toast('No chords yet: write them over your lyrics first.'); return; }
+      const after = document.createRange(); after.setStartAfter(block); after.collapse(true);
+      E.insertHtml(html, after);
+    });
+  });
   // The Section dropdown on the formatting toolbar (before the font).
   E.builders.sectionMenu = (menu) => {
     sectionItems(menu);
@@ -84,6 +164,25 @@
     const ls = loops(), ts = tabs();
     const r = caret();
     const scope = r && !r.collapsed ? 'Selection' : 'All';
+    // Lines Between Lyrics ▸ None / One / Two (section labels get one more)
+    const gapItem = E.item({
+      html: '<svg viewBox="0 0 24 24"><path d="M4 5h16M4 19h16"/><path d="M12 8v8M9.5 10.5L12 8l2.5 2.5M9.5 13.5L12 16l2.5-2.5"/></svg><span>Lines Between Lyrics</span>',
+      sub: (m) => [[0, 'None', 'one before sections'], [1, 'One Line', 'two before sections'], [2, 'Two Lines', 'three before sections']]
+        .forEach(([n, label, hint]) => m.appendChild(E.item({ html: `<span>${label}</span>`, hint, onPick: () => spaceLines(n) }))),
+    });
+    // Select All: everything in your notes
+    menu.append(E.item({
+      html: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg><span>Select All</span>', hint: 'Ctrl+A',
+      onPick: () => {
+        E.closeMenus();
+        const ed = document.getElementById('editor');
+        if (!ed) return;
+        ed.focus();
+        const range = document.createRange(); range.selectNodeContents(ed);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      },
+    }), E.sep());
+    menu.append(gapItem, E.sep());
     menu.append(
       E.item({ html: `${ICON.chordEd}<span>Insert Chord</span>`, onPick: insertChord }),
       E.item({

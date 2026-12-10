@@ -41,11 +41,13 @@
   let pos = {};          // key → { x, y }
   let top = 70;          // the window clicked last is on top
   function place(w, el) {
-    const p = pos[w.key];
-    if (!p) { el.style.left = ''; el.style.top = ''; el.style.right = ''; return; }
     const ww = el.offsetWidth || 400, hh = el.offsetHeight || 150;
+    // Not moved yet: near the top right, a little apart from the others, always fully on screen
+    const k = WINS.indexOf(w);
+    const p = pos[w.key] ? pos[w.key] : { x: window.innerWidth - ww - 12 - k * 22, y: 60 + k * 34 };
     p.x = Math.max(4, Math.min(window.innerWidth - ww - 4, p.x));
     p.y = Math.max(4, Math.min(window.innerHeight - Math.min(hh, 60) - 4, p.y));
+    p.x = Math.max(6, p.x);
     el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.right = 'auto';
   }
   function show(key) {
@@ -88,7 +90,27 @@
     x.setAttribute('aria-label', `Close ${w.label}`);
     x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     x.addEventListener('click', (e) => { e.stopPropagation(); hide(w.key); });
-    head.appendChild(x);
+    // Metronome · Tuner · Key Finder: jump to another tool, in the same place (like the editors)
+    const nav = document.createElement('span');
+    nav.className = 'ed-nav tool-nav';
+    nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Other tools');
+    WINS.forEach((o) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `icon-btn ed-nav-btn${o === w ? ' on' : ''}`;
+      b.title = o === w ? `${o.label} (this one)` : `Go to the ${o.label}`;
+      b.innerHTML = `${ICONS[o.key]}<span class="ed-nav-lbl">${o.label}</span>`;
+      if (o === w) b.disabled = true;
+      else b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const r = el.getBoundingClientRect();
+        hide(w.key);
+        if (!pos[o.key]) pos[o.key] = { x: r.left, y: r.top };
+        show(o.key);
+      });
+      nav.appendChild(b);
+    });
+    head.append(nav, x);
     head.title = 'Drag to move';
     // move it by its title row
     head.addEventListener('pointerdown', (e) => {

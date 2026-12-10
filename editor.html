@@ -14,6 +14,7 @@
       <button class="text-btn menubar" id="editBtn" data-menu="editMenu">Edit</button>
       <button class="text-btn menubar" id="viewBtn" data-menu="viewMenu">View</button>
       <button class="text-btn menubar" id="toolsBtn" data-menu="toolsMenu">Tools</button>
+      <button class="text-btn menubar" id="notesBtn" data-menu="notesMenu">Notes</button>
       <button class="text-btn menubar" id="helpMenuBtn" data-menu="helpMenu">Help</button>
     </div>
     <div class="topbar-right">
@@ -179,7 +180,7 @@
     <button class="lp-mini-switch lp-loop-toggle mt-switch" id="mtOn" role="switch" aria-checked="false" title="Metronome On/Off">
       <span class="lp-switch" aria-hidden="true"></span><span id="mtOnLabel">Off</span>
     </button>
-    <button class="mt-cat" id="mtCat" title="Metronome On/Off" aria-pressed="false">
+    <button class="mt-cat" id="mtCat" title="Click the cat to start or stop the metronome" aria-pressed="false">
       <!-- Maneki-neko (lucky cat): the raised paw waves on every beat -->
       <svg viewBox="0 0 32 32" class="neko" aria-hidden="true">
         <path class="nk-fur" d="M9.6 15.2C8.2 21 8.4 26.6 10.6 29h10.8c2.2-2.4 2.4-8 1-13.8z"/>
@@ -314,6 +315,7 @@
   <div class="menu bar-menu" id="viewMenu" role="menu"></div>
   <div class="menu bar-menu" id="toolsMenu" role="menu"></div>
   <div class="menu bar-menu" id="themeMenu" role="menu"></div>
+  <div class="menu bar-menu" id="notesMenu" role="menu"></div>
   <div class="menu bar-menu" id="helpMenu" role="menu"></div>
   <div class="menu" id="loopMenu" role="menu"></div>
   <div class="menu" id="videoMenu" role="menu"></div>
@@ -362,6 +364,7 @@
   <script src="tuner.js"></script>
   <script src="overlay.js"></script>
   <script src="gpexport.js"></script>
+  <script src="docx.js"></script>
   <script src="panels.js"></script>
   <script src="songinfo.js"></script>
   <script src="strums.js"></script>

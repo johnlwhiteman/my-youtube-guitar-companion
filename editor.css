@@ -536,7 +536,7 @@ html[data-theme="light"] #hlBar { background: #fbe94a; }
 .editor .fn-chordline, .editor .fn-lyric { font-family: 'Roboto Mono', monospace; }
 .editor .fn-chordline { font-weight: 700; font-size: calc(1em + 1.333px); letter-spacing: -0.8px; margin-bottom: 0; }
 .editor .fn-chordline + .fn-lyric, .editor .fn-lyric { margin-top: 0; }
-.editor .fn-section { font-weight: 700; color: var(--muted); margin-top: .9em; }
+.editor .fn-section { font-weight: 700; color: var(--text); margin-top: .9em; }
 .editor p.fn-chordline:has(+ .fn-lyric) { margin-bottom: 0; }
 
 /* Fingering card (hover popover and panel) */
@@ -1386,20 +1386,121 @@ html[data-theme="dark"] .sr-ppat b { color: #6ea8ff; }
 /* Tools menu: group headings (Editors, Tools) */
 .menu .menu-group { padding: 6px 12px 3px; font: 700 10.5px system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
 #toolsMenu .menu-item { padding-left: 18px; }
-/* Key Finder window: the notes on top, then octave and sound, then "every note in turn" */
-.metro.tool-float.tool-keyfinder { width: min(560px, calc(100vw - 16px)); padding: 0 12px 12px; gap: 10px; }
+
+/* ===== Key Finder window ===== */
+.metro.tool-float.tool-keyfinder { width: min(560px, calc(100vw - 12px)); padding: 0 12px 12px; gap: 10px; }
 .tool-keyfinder > .kf-top { margin: 0 -12px; padding: 8px 6px 8px 4px; gap: 4px; background: var(--chrome); }
-.kf-grip { flex: none; width: 16px; height: 34px; display: grid; place-items: center; color: var(--muted); cursor: move; }
+.kf-grip { flex: none; width: 16px; height: 38px; display: grid; place-items: center; color: var(--muted); cursor: move; }
 .kf-grip svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
-.tool-keyfinder .kf-keys { flex: 1; min-width: 0; gap: 3px; }
-.tool-keyfinder .kf-key { height: 34px; font-size: 12.5px; font-weight: 700; }
+.tool-keyfinder .kf-keys { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+.tool-keyfinder .kf-key, .tool-keyfinder .kf-key.black { height: 38px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); color: var(--text);
+  font: 700 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 1px 0 rgba(0,0,0,.06); transition: background .12s, border-color .12s, transform .08s; }
+.tool-keyfinder .kf-key:hover { border-color: color-mix(in srgb, var(--focus) 50%, var(--border)); background: color-mix(in srgb, var(--focus) 6%, var(--paper)); }
+.tool-keyfinder .kf-key:active { transform: translateY(1px); }
+.tool-keyfinder .kf-key.sel { border-color: var(--focus); color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.tool-keyfinder .kf-key.on { background: var(--focus); color: #fff; border-color: var(--focus); }
 .tool-keyfinder .sec-x { margin-left: 2px; align-self: center; }
-.kf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.kf-now { margin-left: auto; font: 600 12px system-ui, sans-serif; color: var(--focus); }
-.kf-now.idle { color: var(--muted); font-weight: 500; }
-.tool-keyfinder .kf-auto { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; margin: 0; border: 1px solid var(--border); border-top: 1px solid var(--border); border-radius: 9px; background: var(--chrome); }
+.kf-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kf-row .kf-seg button { padding: 0 10px; }
+.kf-row .kf-oct input { width: 18px !important; text-align: center !important; }
+.kf-now { margin-left: auto; font: 12px system-ui, sans-serif; color: var(--text); white-space: nowrap; }
+.kf-now b { color: var(--focus); font-weight: 700; }
+.kf-now.idle { color: var(--muted); }
+.kf-auto { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--chrome); }
+.kf-auto-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kf-auto .tn-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; }
+.kf-auto .tn-btn svg { width: 11px; height: 11px; }
+.kf-auto .tn-btn svg .fill { fill: currentColor; stroke: none; }
+.kf-auto .kf-autobtn { min-width: 150px; justify-content: center; color: #fff; background: linear-gradient(#3d8bfd, #2f74e0); border-color: #2a68cc; }
+.kf-auto .kf-autobtn:hover { background: linear-gradient(#4a94ff, #367de9) !important; }
+.kf-auto .kf-autobtn.on { background: #c2410c !important; border-color: #a3360a; }
+.kf-progress { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.kf-progress span { display: block; height: 100%; width: 0; background: var(--focus); border-radius: 3px; transition: width .3s; }
 .kf-say { font-size: 12px; color: var(--muted); }
-.kf-auto .kf-autobtn { min-width: 128px; justify-content: center; padding: 0 10px; }
-.kf-auto .kf-autostop { margin-left: auto; }
-.kf-auto .tn-step { height: 28px; }
-.kf-auto .tn-step input, .kf-row .kf-oct input { width: 20px !important; text-align: center !important; }
+.kf-auto .tn-step { height: 28px; background: var(--paper); }
+.kf-auto .tn-step input { width: 20px !important; text-align: center !important; }
+.kf-rise { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--text); cursor: pointer; }
+.kf-rise input { accent-color: var(--focus); }
+/* Tool windows: no on/off switch (the cat starts the metronome; a string or note plays the tuner);
+   Metronome · Tuner · Key Finder buttons on the title row */
+.tool-float #mtOn, .tool-float #tnOn, .tool-float #kfOn { display: none; }
+.metro.tool-float { width: min(540px, calc(100vw - 12px)); }
+.tool-float > .mt-head { gap: 8px; flex-wrap: nowrap; }
+.tool-float > .mt-head .tn-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-float .tool-nav { margin-left: auto; margin-right: 0; flex: none; }
+.tool-float .tool-nav .ed-nav-btn { height: 24px; font-size: 11.5px; padding: 0 7px 0 5px; }
+.tool-float .tool-nav .ed-nav-btn svg { width: 14px; height: 14px; }
+.tool-float > .mt-head .sec-x { margin-left: 2px; }
+.tool-keyfinder .kf-top { margin: 0 -12px; padding: 0 12px; display: flex; }
+.tool-keyfinder .kf-top .kf-keys { flex: 1; }
+.tool-float .tool-nav .ed-nav-btn.on:disabled { opacity: 1; color: var(--text); }
+.tool-float .tool-nav .ed-nav-btn.on:disabled svg { opacity: 1; }
+.kf-row .kf-oct input { width: 26px !important; }
+/* Song Notes: labels on links, links that open in a new window; the Notes menu */
+.si-add .si-newlabel { flex: 0 0 120px; }
+.si-label { height: 28px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--paper); color: var(--text); font: 12.5px system-ui, sans-serif; }
+.si-label:focus { outline: none; border-color: var(--focus); }
+.si-tag.own { color: #fff; background: #7c3aed; text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+html[data-theme="dark"] .si-tag.own { background: #8b5cf6; }
+.si-link { color: var(--focus); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; cursor: pointer; }
+.si-link:hover { text-decoration-thickness: 2px; }
+.si-act.open { display: inline-flex; align-items: center; gap: 3px; }
+.si-act.open svg { width: 12px; height: 12px; }
+#notesMenu { min-width: 240px; max-width: 360px; }
+#notesMenu .si-mlabel { flex: none; font: 700 10.5px system-ui, sans-serif; color: #fff; background: #7c3aed; padding: 1px 6px; border-radius: 4px; margin-right: 6px; }
+#notesMenu .si-mname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Song Notes (simple): My Notes, then links with a label and a description */
+.si-overlay .si-win { width: min(640px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - 24px); }
+.si-overlay .si-body { overflow: auto; }
+.si-overlay .si-notes { width: 100%; height: auto; min-height: 120px; padding: 8px 10px; line-height: 1.5; resize: vertical; box-sizing: border-box; }
+.si-links { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.si-links .si-none { color: var(--muted); font-size: 12.5px; padding: 4px 2px; }
+.si-link-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--paper); }
+.si-link-row.editing { padding: 8px; }
+.si-chip { flex: none; font: 700 11px system-ui, sans-serif; color: #fff; background: #7c3aed; padding: 3px 8px; border-radius: 999px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.si-chip.none { background: var(--muted); }
+html[data-theme="dark"] .si-chip { background: #8b5cf6; }
+.si-link-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.si-link-main .si-link { font: 600 13px system-ui, sans-serif; color: var(--focus); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
+.si-link-main .si-link:hover { text-decoration: underline; }
+.si-url-small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-add, .si-editrow { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+.si-in { height: 30px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--paper); color: var(--text); font: 12.5px system-ui, sans-serif; }
+.si-in:focus { outline: none; border-color: var(--focus); }
+.si-add .si-newlabel { flex: 0 0 120px; }
+.si-add .si-url { flex: 2 1 180px; }
+.si-add .si-desc { flex: 2 1 160px; }
+.editor-wrap { position: relative; }
+/* the Chord Editor: Create A New Chord, and what chord it is */
+.cl-grow { flex: 1; }
+.cl-ident { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--chrome); min-width: 180px; }
+.cl-ident-main { display: flex; align-items: baseline; gap: 8px; }
+.cl-ident-name { font: 800 24px system-ui, sans-serif; color: var(--focus); }
+.cl-ident-lbl { font: 700 10px system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); min-width: 44px; }
+.cl-ident-also, .cl-ident-notes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--text); }
+.cl-ident-chip { height: 24px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); color: var(--text); font: 600 12.5px system-ui, sans-serif; cursor: pointer; }
+.cl-ident-chip:hover { border-color: var(--focus); color: var(--focus); }
+.cl-ident-none { font-size: 12.5px; color: var(--muted); }
+/* Chords panel: alphabetical, two to a row, size set with − / + */
+#chordList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
+#chordList > .ch-group, #chordList > .ch-empty { grid-column: 1 / -1; }
+.chord-panel .ch-card { padding: 4px 6px 3px; min-width: 0; }
+.chord-panel .ch-card > svg { width: var(--ch-card-w, 90px); max-width: 100%; height: auto; }
+.chord-panel .ch-name { font-size: 12px; }
+.ch-head { flex-wrap: wrap; }
+.ch-size { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.ch-size button { width: 22px; height: 20px; padding: 0; font: 700 13px system-ui, sans-serif; color: var(--text); background: var(--paper); }
+.ch-size button + button { border-left: 1px solid var(--border); }
+.ch-size button:hover:not(:disabled) { background: var(--hover); }
+.ch-size button:disabled { color: var(--muted); opacity: .5; }
+
+/* [Chords]: a picture per chord, side by side */
+#editor img.fn-chordpic, #render img.fn-chordpic { margin: 2px 6px 6px 0; border-radius: 0; }
+/* Lyrics Only: hide what isn't lyrics (nothing is removed from the notes) */
+html.lyrics-only #editor .fn-chordline,
+html.lyrics-only #editor .fn-tab,
+html.lyrics-only #editor .fn-strum,
+html.lyrics-only #editor img.fn-img,
+html.lyrics-only #editor > p:has(> img.fn-img:only-child) { display: none !important; }
+html.lyrics-only #editor .fn-lyric { margin-top: 0; }
+.tb-btn#lyricsOnlyBtn.lyr-on { background: var(--active); color: var(--focus); box-shadow: inset 0 0 0 1.5px var(--focus); }

@@ -1375,11 +1375,28 @@
   const key = (k) => (isMac ? '⌘' : 'Ctrl+') + k;
   const sep = () => { const d = document.createElement('div'); d.className = 'menu-sep'; return d; };
 
+  // File: Import / Export (all your songs, as one backup file; tabs as Guitar Pro),
+  // Save (this song's notes as a PDF or a Word document), Preview, Print, Exit.
+  const WORD_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M7.5 12l1.5 6 1.5-4.5 1.5 4.5 1.5-6" stroke-width="1.4"/></svg>';
+  const PDF_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 17v-4h1.5a1.2 1.2 0 0 1 0 2.4H8M13 13v4h1a2 2 0 0 0 0-4zM18 13h-2v4M16 15h1.5" stroke-width="1.2"/></svg>';
   builders.fileMenu = (menu) => {
     menu.append(
-      item({ html: `${ICON.open}<span>Restore Backup…</span>`, hint: key('O'), onPick: openFile }),
-      item({ html: `${ICON.save}<span>Save</span>`, hint: key('S'), onPick: savePdf }),
-      item({ html: `${ICON.exportJson}<span>Back Up…</span>`, hint: '.json', onPick: () => exportFile().catch((e) => toast(e.message, true)) }),
+      item({ html: `${ICON.open}<span>Import…</span>`, hint: key('O'), onPick: openFile }),
+      item({
+        html: `${ICON.exportJson}<span>Export</span>`,
+        sub: (m) => {
+          m.appendChild(item({ html: '<span>All Songs (Backup)</span>', hint: '.json', onPick: () => exportFile().catch((e) => toast(e.message, true)) }));
+          if (window.FretGpExport) m.appendChild(item({ html: '<span>Tabs As Guitar Pro</span>', hint: '.gp3', onPick: window.FretGpExport }));
+        },
+      }),
+      sep(),
+      item({
+        html: `${ICON.save}<span>Save</span>`,
+        sub: (m) => {
+          m.appendChild(item({ html: `${PDF_ICON}<span>PDF</span>`, hint: key('S'), onPick: savePdf }));
+          if (window.FretDocx) m.appendChild(item({ html: `${WORD_ICON}<span>Word Document</span>`, hint: '.docx', onPick: () => { closeMenus(); window.FretDocx.save(); } }));
+        },
+      }),
       item({ html: `${ICON.preview}<span>Preview</span>`, onPick: () => openPreview(false) }),
       item({ html: `${ICON.print}<span>Print…</span>`, hint: key('P'), onPick: printNotes }),
       sep(),

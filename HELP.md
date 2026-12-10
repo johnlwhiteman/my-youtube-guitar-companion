@@ -12,14 +12,15 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 
 ## Top row
 
-- **File**: Restore Backup (.json), Save (PDF), Back Up (.json), Export ▸ Guitar Pro (.gp3), Preview, Print, Exit.
-  - **Back Up** saves every video, loop, note, tab and setting in one `.json` file; **Restore Backup** reads one back.
-  - **Export ▸ Guitar Pro** saves this song's tabs (from the Tab Editor) as a Guitar Pro 3 file, which opens in Guitar Pro, TuxGuitar, MuseScore, Songsterr and Power Tab Editor 2. Each tab section follows the last with a marker named after it; every column of the grid is an eighth note (8 columns make a 4/4 bar), and empty columns after a note make it longer. Hammer-ons, pull-offs, slides, bends and releases, vibrato, muted and ghost notes, harmonics and taps come along; the tuning and capo come from the song and the tempo from the metronome.
+- **File**: Import, Export ▸ (All Songs, Tabs As Guitar Pro), Save ▸ (PDF, Word Document), Preview, Print, Exit.
+  - **Export ▸ All Songs (Backup)** saves every song (video, loops, notes, tabs, strum patterns, Song Notes) and your settings in one `.json` file; **Import** (Ctrl+O) reads one back.
+  - **Save ▸ PDF** (Ctrl+S) or **Save ▸ Word Document** saves this song's notes as a `.pdf` or a `.docx` (Word, Google Docs, LibreOffice and Pages open it): chord lines in bold over their lyrics in a fixed-width font, section labels, tabs, and pictures such as the [Chords] charts.
+  - **Export ▸ Tabs As Guitar Pro** saves this song's tabs (from the Tab Editor) as a Guitar Pro 3 file, which opens in Guitar Pro, TuxGuitar, MuseScore, Songsterr and Power Tab Editor 2. Each tab section follows the last with a marker named after it; every column of the grid is an eighth note (8 columns make a 4/4 bar), and empty columns after a note make it longer. Hammer-ons, pull-offs, slides, bends and releases, vibrato, muted and ghost notes, harmonics and taps come along; the tuning and capo come from the song and the tempo from the metronome.
   - **Print** opens Chrome's print window, with its own preview, showing just your notes.
-  - **Song Info…** opens this video's details, sources and notes (see Song Info below).
 - **View**: Zoom In, Zoom Out (Ctrl+0 resets) and **Chords On The Video**.
+- **Lyrics Only**: the lyrics icon at the end of the formatting toolbar hides the chord lines, tabs, strum patterns and pictures, so you see just the words (and the section labels). Click it again to show them; nothing is deleted.
 - **Loops** and the **Editor** are always on the page; the arrow on their title rows (or the title) shows or hides their controls.
-- The **Metronome**, **Tuner** and **Key Finder** each open in their own small window from the **Tools** menu. Move a window by its title row; **×** (or Esc) closes it and stops its sound. Each window remembers where you put it.
+- The **Metronome**, **Tuner** and **Key Finder** each open in their own small window from the **Tools** menu. Move a window by its title row; **×** (or Esc) closes it and stops its sound. **Metronome · Tuner · Key Finder** on each one's title row jumps to another (in the same place). Each window remembers where you put it, and always opens fully on screen.
 - **Editor**: its own title row, like the other sections: the arrow (or the word Editor) shows or hides the formatting tools and your notes. The Instrument · Tuning · Capo row above it stays, since the Tuner and the chord tools use it too.
 - **Tools ▸ Chord Editor** (or the Chord Editor icon on the row above Loops) opens the chord library.
 - The Chords, Scales and Tab Editors have **Instrument**, **Tuning** and **Capo** on a row under their title bars (the same settings as the row above Loops).
@@ -28,6 +29,7 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 - The sidebar icon at the top right of your notes shows or hides the **Chords** toolbox.
 - **Guitar 7** tunings: its own (Standard, Drop A, A standard, Drop G, Half step down) first, then every 6-string tuning with a low 7th string.
 - **Loops**: shows or hides Loops.
+- **Notes**: **Song Notes…** (your notes and labelled links for this song; see Song Notes below), then this song's links: pick one to open it in a new window.
 - **Help**: this page, and About.
 - At the top right: the **Day / Night / System** icon (colors for every My YouTube Guitar Companion window), **Dock** and **X**.
 
@@ -42,16 +44,14 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 - **Highlighter, pen:** with nothing selected, pick a color. Everything you select gets highlighted until you click the highlighter again (or press Esc).
 - **Tab** inserts four spaces, for lining up tabs.
 
-## Song Info
+## Song Notes
 
-- **File ▸ Song Info…** keeps extra details for each video, saved as you type:
-  - **About the song**: Song, Artist, Album, Year, Genre, Key, Difficulty and Tags. Under them, what the app already knows: the YouTube channel, when the video was published, the tuning, capo and tempo.
-  - **Sources**: citations in **APA** (7th edition) or **MLA** (9th edition), switched with the buttons. This video always comes first. Paste a link into the box (or type it and press **Add**):
-    - a **YouTube** link fills in its title, channel and date by itself;
-    - any **other site** opens a small form for its title, author, site and date (the extension can't read other websites). The date you added it is the "Accessed" date MLA asks for.
-    - Each citation has **Copy**, **Edit** and **×** (remove). **Copy all** copies them all (with italics, for pasting into a document); **Add to notes** puts them in your notes under a **[Sources]** label (one Undo takes them out again).
-  - **My notes**: anything else about the song.
-- Song Info goes into **Back Up** and comes back with **Restore Backup**, and it's deleted with the video. For a new video, press Save to keep it, like the rest.
+- **Notes ▸ Song Notes…** (the **Notes** menu, between Tools and Help) keeps two things for each video, saved as you type:
+  - **My Notes**: anything about the song.
+  - **Links**: add a link with a **Label** of your choosing (pick Lesson, Tabs, Chords, Cover, Live, Original, Acoustic, Backing track, Lyrics or Other, or type your own) and an optional **Description**, then **Add**. A YouTube link with no description uses the video's title.
+- Click a link (or **Open**) to open it in a new window. **Edit** changes its label, link or description; **×** removes it.
+- The **Notes** menu also lists this song's links by label: pick one to open it in a new window.
+- Song Notes go into **Export ▸ All Songs** and come back with **Import**, and they're deleted with the video. For a new video, press Save to keep them, like the rest.
 
 ## Videos
 
@@ -59,7 +59,7 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 - **A new video** shows a quiet hint under the Videos row: press **Save** to keep its notes, loops and metronome settings (× hides the hint). Once you change something, the hint turns a soft yellow, so you can see there are changes that aren't saved yet. If you leave a video you never saved, its changes aren't kept.
 - **Once a video is saved, it saves itself**: every change is kept a moment after you make it, and the button just says **Saved**. There are no Save / Don't save questions when you switch videos.
 - **List**: saved videos. Pick one to open it; the pencil renames it (Enter to keep, Esc to cancel); trash deletes it.
-- **File ▸ Back Up / Restore Backup**: all videos, loops and notes in one `.json` file.
+- **File ▸ Export ▸ All Songs / File ▸ Import**: all your songs (videos, loops, notes …) in one `.json` file.
 
 ## Loops
 
@@ -82,8 +82,8 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 
 ## Metronome
 
-- **Tools ▸ Metronome** opens it in its own window (move it by the title row, × closes it). The title row has the **lucky cat** and **On/Off**; the controls are below.
-- Click the cat (to the right of the On/Off switch) or the switch to start or stop it; the cat's paw waves on every beat, and the dots show where you are in the bar (the first beat is red).
+- **Tools ▸ Metronome** opens it in its own window (move it by the title row, × closes it). Click the **lucky cat** to start or stop it; the controls are below.
+- Click the cat to start or stop it; the cat's paw waves on every beat, and the dots show where you are in the bar (the first beat is red).
 - **BPM**: − / + (hold to keep going; Shift: 5 at a time), or type a number from 20 to 300 (↑/↓ change it too).
 - **Tap**: tap along with the song, 4 taps or more. The BPM follows your taps, and while the metronome is on its clicks line up with them. A 2-second pause starts over.
 - **Guess**: My YouTube Guitar Companion listens to the video for about 15 seconds of playing (it starts the video if it's paused, and pauses it again after) and finds the beat. Click it again to stop listening. The message says how sure it is and what else it could be (half or double time is the usual mix-up; the settings menu has **Half time** and **Double time**). It listens only to a copy of the sound; nothing is recorded or sent anywhere.
@@ -93,9 +93,9 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 
 ## Tuner
 
-- **Tools ▸ Tuner** (or the tuning-fork button) opens it in its own window: **TUNER** and its **On/Off** switch, what's playing (like *String 4 · D3*), and × to close.
+- **Tools ▸ Tuner** (or the tuning-fork button) opens it in its own window: **TUNER**, what's playing (like *String 4 · D3*), and × to close.
 - It plays the strings of the **Instrument**, **Tuning** and **Capo** picked on the row below, for **Guitar**, **Guitar 7**, **Bass** and **Ukulele**. **Capo** raises every string: with Capo 2 the strings show (and play) F♯ B E A C♯ F♯.
-- Click a string (or press its number) to hear it. Click it again, or switch the Tuner **Off**, to stop; **On** plays the string you picked last.
+- Click a string (or press its number) to hear it. Click it again (or close the window) to stop.
 - The row under the strings:
   - **String** (sounds like the string being plucked) or **Tone** (a steady note that keeps going until you stop it).
   - **Repeat** (the arrows): pluck the string again every few seconds. Only for String.
@@ -105,11 +105,11 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 
 ## Key Finder
 
-- **Tools ▸ Key Finder** opens it in its own window: the twelve notes across the top. Click one to hear it, and it keeps playing while the song plays; click it again to stop. When it sits right with the music, that's the song's root (its key). **×** (or Esc) closes the window and stops the sound; drag it by the dots on the left.
-- **Octave** picks how high the notes are; **Tone** is a steady sound, **String** plucks the note every couple of seconds. On the right: what's playing.
-- **Play every note** plays them in turn, one semitone up each time: each for the seconds in the first box, then the seconds of quiet in the second, then the next note. **Pause** stops on the note you're at and **Resume** carries on from there; **Stop** ends it. Clicking a note while it runs jumps there and keeps going.
+- **Tools ▸ Key Finder** opens it in its own window. The twelve notes run from **A** to **A♭**: click one to hear it, and it keeps playing while the song plays; click it again to stop. When it sits right with the music, that's the song's root (its key).
+- **Guitar · Bass · Ukulele** picks the instrument (and a sensible range for it). **String** is a plucked string with the instrument's body, ringing and plucked again every few seconds; **Tone** is a steady sound. **From** is the A the twelve notes go up from (A2 on a guitar, A1 on a bass, A4 on a ukulele). On the right: what's playing.
+- **Play every note** plays them in turn: each for the **Each note** seconds, then a **Pause**, then the next one up; the bar shows how far through the twelve it is. With **Go up an octave each round** it carries on from the next A up, and after the instrument's highest octave starts again from its lowest. **Pause** stops on the note you're at, **Resume** carries on, **Stop** ends it. Clicking a note while it runs jumps there and keeps going.
 - The Tuner and the Key Finder take turns: starting one stops the other.
-- Keys (after clicking in the Key Finder): **← →** a semitone, **↑ ↓** an octave, **Space** play / stop, **T** Tone / String, **A** play every note / pause, **Esc** close.
+- Keys (after clicking in the Key Finder): **← →** a semitone, **↑ ↓** an octave, **Space** play / stop, **T** String / Tone, **A** play every note / pause, **Esc** close.
 
 ## Chords over lyrics
 
@@ -120,7 +120,7 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 - **Edit ▸ Insert Captions/Subtitles** reads the video's closed captions or subtitles and puts them in your notes as lyric lines, at the cursor (or at the end), under a `[Lyrics (from captions)]` label. It's only on when the video has captions or subtitles (it says *Checking…* for a moment after a video opens, and *None* when there aren't any). Captions someone wrote are used before auto-generated ones, in your language when there is a choice. Sound labels like [Music] and ♪ are left out, lines are split where the singing pauses, longer pauses start a new verse, and a block that comes back is labelled `[Chorus]` (the others `[Verse 1]`, `[Verse 2]`…). It's a guess, so check it against the song. If YouTube won't share them, turn on CC in the player once and try again.
 - Chords are written the standard way once you move past them: **AM7** becomes **Am7** (a capital M is read as minor), **CMAJ7** becomes **Cmaj7**, **DSUS4** becomes **Dsus4**.
 - Hover a chord to see how to play it. Move onto the card and use **‹ ›** to choose another fingering for that chord in the text; the same chord name elsewhere can use a different fingering.
-- The **Chords** toolbox (the sidebar icon at the top right of your notes) shows every chord in your notes, including each fingering version used. Its chord charts get wider as the window gets wider. Changing a card there changes every chord that uses it.
+- The **Chords** toolbox (the sidebar icon at the top right of your notes) shows every chord in your notes, including each fingering version used. They're in alphabetical order, two to a row; **−** and **+** at the top make the charts smaller or larger (remembered). Its chord charts get wider as the window gets wider. Changing a card there changes every chord that uses it.
 - **Chords on the video:** **View ▸ Chords On The Video** shows this song's chords with their fingerings in a small see-through panel over the YouTube video (in full screen too). It follows your notes, the fingering you picked for each chord, the tuning and the capo (with a capo, each name has the chord it sounds as beside it, in amber). Drag the panel by its title to move it; × or the menu item again hides it. Its size follows the video's.
 - **Tools ▸ Chord Editor** opens the chord library (laid out like Guitar Playa Companion's):
   - **Find a Chord** (Am7, Gsus4, D/F#, or your custom chord names) and **All · Library · Mine** on the left, with every chord type for the root grouped as Triads, Suspended & Added, Sevenths and Extended.
@@ -130,6 +130,7 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
     - **Insert** (+) adds it to the Chords panel (under **Unused**; the trash icon there removes it).
     - **Edit** opens the chord editor (Diagrams/Tabs are paused while you edit). Name it (one word) and pick the **Fret** it starts at (up to fret 12). Change the **diagram** (click a fret for finger 1, again for 2, 3, 4, then off; above the nut: ○ / ×) or type in the **tab** (a fret, or x for a string not played); each follows the other. **Save** keeps it as your custom chord; the original chord is never overwritten.
     - **Delete** (custom chords only).
+  - **+ New Chord** (top right) creates a chord of your own, and is handy for finding out what chord you're playing: click the diagram or type the tab, and it names the chord as you go (the likeliest name in large, other names it goes by under **Also**, click one to use it), with its notes. It fills in the name for you until you type your own; **Save** keeps it under **Mine**.
   - Custom chords have **purple** names and dashed cards, and are listed under **Mine**. Use their names in your chord lines like any chord.
   - Esc or × closes the window.
 - The easy built-in shapes are for standard tuning; other tunings use shapes worked out for your strings. Custom chords are for standard tuning.
@@ -166,8 +167,11 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 
 ## Edit menu and right-click
 
+- **Edit ▸ Select All** (Ctrl+A) selects everything in your notes.
+- **Edit ▸ Lines Between Lyrics ▸ None / One Line / Two Lines** spaces the whole song evenly: that many empty lines between lines of lyrics, and one more before each section label (so with One Line, two before [Chorus]). A chord line stays right over its lyric, a label right over its part, and tabs, strum patterns and rows of pictures stay together. One Undo puts it back.
 - **Edit ▸ Insert Chord** opens the Chord Editor: click a chord to put its name at the cursor, and the window closes.
 - **Edit ▸ Insert Section ▸** (or the **Section** dropdown on the formatting toolbar, before the font) puts a section label on its own line at the cursor, like Ultimate Guitar: **[Intro]**, **[Verse]**, **[Verse #]** (the next verse number in your notes: [Verse 2], [Verse 3] …), **[Chorus]**, and also [Pre-Chorus], [Bridge], [Solo], [Outro].
+- **[Chords]** (also in that list) puts a picture of every chord in the song at the top of your notes, under a **[Chords]** label, five to a row. You can also type **[Chords]** on a line of its own anywhere and press **Enter**: the pictures go under it. Each chord is its own picture, so you can move it, copy it, delete it, or put lines between them like any other picture; one Undo takes them all out again. They print and save to PDF too. (They're a snapshot: add [Chords] again after you change the song's chords.)
 - **Edit ▸ Renumber Verses** (also in the Section dropdown) numbers every verse label from the top: [Verse 1], [Verse 2] … Unnumbered ones ([Verse]) and wrongly numbered ones are fixed. One Undo puts them back.
 - **Edit ▸ Lowercase · Uppercase · Capitalize · Remove Trailing Spaces** change the selected text, or all your notes when nothing is selected (the menu says which). Bold, colors and the rest stay as they are. Chord lines and tab lines keep their case, because chord names depend on it (Am is not AM). Capitalize makes the first letter of each word a capital and the rest small. Each one is a single Undo.
 - **Edit ▸ Insert Loop ▸** a saved loop of this video, and **Edit ▸ Insert Tab ▸** a saved tab of this song, and **Edit ▸ Insert Strum ▸** a saved strum pattern. Each is greyed out when there is nothing to insert.
@@ -185,7 +189,7 @@ Notes, loops and practice tools for guitar, bass and ukulele players learning so
 ## Privacy
 
 - Everything stays on your computer. Nothing is uploaded and nothing is tracked.
-- It only talks to YouTube: for a video's title the first time you open it, for its captions when you use Insert Captions/Subtitles (and to see whether a video has any), and for a video's channel and date in Song Info. Guess (BPM) listens to the video's sound on your computer; nothing is recorded or sent.
+- It only talks to YouTube: for a video's title the first time you open it, for its captions when you use Insert Captions/Subtitles (and to see whether a video has any), and for a YouTube link's title in Song Notes. Guess (BPM) listens to the video's sound on your computer; nothing is recorded or sent.
 
 ## Install (developer mode)
 

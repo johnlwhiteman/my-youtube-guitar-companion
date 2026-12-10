@@ -143,10 +143,10 @@
     voices = [];
   }
   /** Pluck string `m` once. */
-  function pluckNow(m, delay = 0, level = 1) {
+  function pluckNow(m, delay = 0, level = 1, instrument) {
     audio();
     const t = ctx.currentTime + 0.01 + delay;
-    const inst = C.getInstrument();
+    const inst = instrument || C.getInstrument();
     const src = ctx.createBufferSource();
     src.buffer = stringBuffer(m, inst);
     const body = ctx.createBiquadFilter();   // a little body: take the harsh top off
@@ -156,6 +156,39 @@
     src.connect(body); body.connect(gain); gain.connect(master);
     src.start(t);
     voices.push({ src, gain });
+  }
+  /** A fuller plucked note (the Key Finder's String): the string, a second one a hair sharp (a real
+   *  string never vibrates one way only), the pick, and the wooden body's resonances. */
+  let pickNoise = null;
+  const BODY = { guitar: [[105, 5], [210, 3], [2800, -3]], bass: [[80, 4], [160, 3], [1800, -4]], ukulele: [[300, 4], [560, 3], [3200, -4]] };
+  function pluckRich(m, inst, level = 1) {
+    audio();
+    const t = ctx.currentTime + 0.012;
+    if (!pickNoise) {
+      pickNoise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.03), ctx.sampleRate);
+      const d = pickNoise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    }
+    const buf = stringBuffer(m, inst);
+    const out = ctx.createGain(); out.gain.value = level;
+    // body: a couple of resonances, the harsh top taken off
+    let node = out;
+    const chain = [];
+    (BODY[inst] || BODY.guitar).forEach(([f, g]) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.1; b.gain.value = g; chain.push(b); });
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = inst === 'bass' ? 2600 : inst === 'ukulele' ? 4200 : 6500; chain.push(lp);
+    const first = chain[0];
+    chain.reduce((a, b) => { a.connect(b); return b; }).connect(out);
+    out.connect(master);
+    const a = ctx.createBufferSource(); a.buffer = buf;
+    const b = ctx.createBufferSource(); b.buffer = buf; b.playbackRate.value = 1.0011;
+    const bg = ctx.createGain(); bg.gain.value = 0.32;
+    a.connect(first); b.connect(bg); bg.connect(first);
+    const pk = ctx.createBufferSource(); pk.buffer = pickNoise;
+    const pf = ctx.createBiquadFilter(); pf.type = 'bandpass'; pf.frequency.value = inst === 'bass' ? 1200 : 2600; pf.Q.value = 0.8;
+    const pg = ctx.createGain(); pg.gain.value = inst === 'ukulele' ? 0.05 : 0.09;
+    pk.connect(pf); pf.connect(pg); pg.connect(out);
+    a.start(t); b.start(t + 0.002); pk.start(t);
+    voices.push({ src: a, gain: out }, { src: b, gain: bg }, { src: pk, gain: pg });
   }
   /** Start a steady tone on `m`; it keeps going until silence(). */
   function toneOn(m, level = 0.6) {
@@ -479,13 +512,18 @@
 
   // ===========================================================================
   // Key Finder (its own small window: Tools ▸ Key Finder)
-  // Twelve notes. Click one to hear it, and keep it going while the song
-  // plays; when it sits right with the music, that's the song's root (its key).
-  // Or let it play every note in turn.
+  // Twelve notes, from A. Click one to hear it, and keep it going while the
+  // song plays; when it sits right with the music, that's the song's root (its
+  // key). Or let it play every note in turn.
   // ===========================================================================
-  const PCS = [['C', 0], ['C♯', 1], ['D', 0], ['E♭', 1], ['E', 0], ['F', 0], ['F♯', 1], ['G', 0], ['A♭', 1], ['A', 0], ['B♭', 1], ['B', 0]];
-  // hold: seconds on each note when playing them in turn; gap: seconds of silence between
-  let kp = { pc: 9, oct: 3, sound: 'tone', hold: 4, gap: 1 };   // A3, a steady note
+  const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  const ORDER = [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8];          // the keys, A first
+  // Octave: which A the twelve notes start on (A2 = the A below middle C on a guitar's 5th string)
+  const RANGE = { guitar: [2, 4], bass: [1, 2], ukulele: [3, 4] };
+  const START = { guitar: 2, bass: 1, ukulele: 4 };
+  const INSTS = [['guitar', 'Guitar'], ['bass', 'Bass'], ['ukulele', 'Ukulele']];
+  // hold: seconds each note plays in turn; gap: seconds of pause between; rise: next octave up each round
+  let kp = { pc: 9, oct: 2, sound: 'string', inst: 'guitar', hold: 4, gap: 1, rise: false };   // A2 on a guitar
   let kOn = false, kTimers = [];
   // Playing every note in turn: 'off' · 'run' · 'paused'
   let kAuto = 'off', kAutoTimer = 0;
@@ -495,43 +533,53 @@
   kfSection.hidden = true;
   kfSection.setAttribute('aria-label', 'Key Finder');
   const stepBox = (cls, lbl, unit, title, label) => `<span class="tn-step ${cls}" title="${title}">${lbl ? `<span class="tn-step-lbl">${lbl}</span>` : ''}<button data-d="-1" aria-label="Less">−</button><input type="text" inputmode="numeric" aria-label="${label}" readonly>${unit ? `<span class="tn-unit">${unit}</span>` : ''}<button data-d="1" aria-label="More">+</button></span>`;
+  const seg = (attr, items, label) => `<div class="tn-seg kf-seg" role="radiogroup" aria-label="${label}">${items.map(([v, t, tip]) => `<button data-${attr}="${v}" role="radio"${tip ? ` title="${tip}"` : ''}>${t}</button>`).join('')}</div>`;
   kfSection.innerHTML = `
-    <div class="mt-head kf-top">
-      <span class="kf-grip" aria-hidden="true" title="Drag to move"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></span>
+    <div class="mt-head"><span class="lp-title mt-title">Key Finder</span></div>
+    <div class="kf-top">
       <div class="kf-keys" role="group" aria-label="Notes: click one to hear it, again to stop">
-        ${PCS.map(([name, black], pc) => `<button class="kf-key${black ? ' black' : ''}" data-pc="${pc}" title="${name}: click to hear it, again to stop">${name}</button>`).join('')}
+        ${ORDER.map((pc) => `<button class="kf-key" data-pc="${pc}" title="${NAMES[pc]}: click to hear it, again to stop">${NAMES[pc]}</button>`).join('')}
       </div>
     </div>
     <div class="mt-row kf-row">
-      ${stepBox('kf-oct', 'Octave', '', 'Octave (↑ ↓)', 'Octave')}
-      <div class="tn-seg" role="radiogroup" aria-label="Sound">
-        <button data-ksound="tone" role="radio" title="A steady sound (T)">Tone</button>
-        <button data-ksound="string" role="radio" title="A plucked string, again every couple of seconds (T)">String</button>
-      </div>
+      ${seg('kinst', INSTS, 'Instrument')}
+      ${seg('ksound', [['string', 'String', 'A plucked string, again every few seconds (T)'], ['tone', 'Tone', 'A steady sound (T)']], 'Sound')}
+      ${stepBox('kf-oct', 'From', '', 'Octave: the twelve notes go up from this A (↑ ↓)', 'Lowest note')}
       <span class="kf-now" aria-live="polite"></span>
     </div>
-    <div class="mt-row kf-auto">
-      <button class="tn-btn kf-autobtn" title="Play every note in turn, one after another (A)"></button>
-      <span class="kf-say">each for</span>
-      ${stepBox('kf-hold', '', 's', 'How long each note plays', 'Seconds each note plays')}
-      <span class="kf-say">then</span>
-      ${stepBox('kf-gap', '', 's', 'Silence before the next note', 'Seconds of silence between notes')}
-      <span class="kf-say">quiet</span>
-      <button class="tn-btn kf-autostop" title="Stop playing the notes in turn"><svg viewBox="0 0 24 24"><rect class="fill" x="6" y="6" width="12" height="12" rx="1.5"/></svg><span>Stop</span></button>
+    <div class="kf-auto">
+      <div class="kf-auto-row">
+        <button class="tn-btn kf-autobtn" title="Play every note in turn, one after another (A)"></button>
+        <button class="tn-btn kf-autostop" title="Stop playing the notes in turn"><svg viewBox="0 0 24 24"><rect class="fill" x="6" y="6" width="12" height="12" rx="1.5"/></svg><span>Stop</span></button>
+        <span class="kf-progress" aria-hidden="true"><span></span></span>
+      </div>
+      <div class="kf-auto-row kf-auto-set">
+        <span class="kf-say">Each note</span>
+        ${stepBox('kf-hold', '', 's', 'How long each note plays', 'Seconds each note plays')}
+        <span class="kf-say">Pause</span>
+        ${stepBox('kf-gap', '', 's', 'Pause before the next note', 'Seconds of pause between notes')}
+        <label class="kf-rise" title="After G♯, go on from the next A up; after the highest octave, start again from the lowest"><input type="checkbox"><span>Go up an octave each round</span></label>
+      </div>
     </div>`;
   section.after(kfSection);
   const $k = (sel) => kfSection.querySelector(sel);
-  const kMidi = () => 12 * (kp.oct + 1) + kp.pc;
+  const kIdx = () => (kp.pc + 3) % 12;                          // 0 = A … 11 = G♯/A♭
+  const kMidi = () => 12 * (kp.oct + 1) + 9 + kIdx();
+  const kName = (m) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
+  const range = () => RANGE[kp.inst] || RANGE.guitar;
   function kStopSound() { kTimers.forEach(clearTimeout); kTimers = []; }
   function kRender() {
     kfSection.classList.toggle('on', kOn);
     kfSection.querySelectorAll('.kf-key').forEach((b) => { b.classList.toggle('sel', +b.dataset.pc === kp.pc); b.classList.toggle('on', kOn && +b.dataset.pc === kp.pc); });
     kfSection.querySelectorAll('[data-ksound]').forEach((b) => { const on = b.dataset.ksound === kp.sound; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    $k('.kf-oct input').value = String(kp.oct);
-    const name = PCS[kp.pc][0];
+    kfSection.querySelectorAll('[data-kinst]').forEach((b) => { const on = b.dataset.kinst === kp.inst; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+    $k('.kf-oct input').value = `A${kp.oct}`;
+    const [lo, hi] = range();
+    kfSection.querySelectorAll('.kf-oct [data-d]').forEach((b) => { b.disabled = +b.dataset.d < 0 ? kp.oct <= lo : kp.oct >= hi; });
     const now = $k('.kf-now');
-    now.textContent = kOn ? `Playing ${name}${kp.oct}` : kAuto === 'run' ? `Next: ${PCS[(kp.pc + 1) % 12][0]}${kp.oct}` : kAuto === 'paused' ? `Paused on ${name}${kp.oct}` : 'Click a note';
-    now.classList.toggle('idle', !kOn);
+    const nm = kName(kMidi());
+    now.innerHTML = kOn ? `<b>${nm}</b> playing` : kAuto === 'run' ? `pause · next <b>${nextName()}</b>` : kAuto === 'paused' ? `paused on <b>${nm}</b>` : 'Click a note to hear it';
+    now.classList.toggle('idle', !kOn && kAuto === 'off');
     const ab = $k('.kf-autobtn');
     ab.innerHTML = kAuto === 'run' ? '<svg viewBox="0 0 24 24"><path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><span>Pause</span>'
       : `<svg viewBox="0 0 24 24"><path class="fill" d="M8 5v14l11-7z"/></svg><span>${kAuto === 'paused' ? 'Resume' : 'Play every note'}</span>`;
@@ -539,25 +587,53 @@
     $k('.kf-autostop').disabled = kAuto === 'off';
     $k('.kf-hold input').value = String(kp.hold);
     $k('.kf-gap input').value = String(kp.gap);
+    $k('.kf-rise input').checked = kp.rise;
+    // how far through the twelve
+    $k('.kf-progress span').style.width = kAuto === 'off' ? '0%' : `${((kIdx() + 1) / 12) * 100}%`;
+    kfSection.classList.toggle('auto', kAuto !== 'off');
   }
+  // How long a plucked note rings before it's plucked again
+  const ringMs = () => (kp.inst === 'ukulele' ? 2.4 : kp.inst === 'bass' ? 4 : 3.4) * 1000;
   function kPlay() {
     // the Tuner goes quiet
     quietTuner();
     kStopSound();
-    silence(0.02);
+    const auto = kAuto === 'run';
+    silence(auto && kp.sound === 'string' ? 0.3 : 0.06);    // the last note fades out gently
     kOn = true;
     const m = kMidi();
     if (kp.sound === 'tone') toneOn(m, 0.6);
-    else {
-      const strum = () => { if (!kOn) return; silence(0.08); pluckNow(m, 0, 1); kLater(strum, 2200); };
-      strum();
+    else if (auto) {
+      // Playing every note in turn: evenly spaced plucks, as many as fit whole in "Each note"
+      // (at least one), so every note sounds the same and the last pluck rings on into the pause.
+      const n = Math.max(1, Math.round((kp.hold * 1000) / ringMs()));
+      const every = (kp.hold * 1000) / n;
+      pluckRich(m, kp.inst, 1);
+      for (let i = 1; i < n; i++) kLater(() => { if (!kOn) return; silence(0.15); pluckRich(m, kp.inst, 1); }, i * every);
+    } else {
+      const again = () => { if (!kOn) return; silence(0.15); pluckRich(m, kp.inst, 1); kLater(again, ringMs()); };
+      pluckRich(m, kp.inst, 1);
+      kLater(again, ringMs());
     }
     kRender();
   }
   function kStop() { autoClear(); kAuto = 'off'; kOn = false; kStopSound(); silence(); kRender(); }
   otherStop = () => { if (kOn || kAuto !== 'off') { autoClear(); kAuto = 'off'; kOn = false; kStopSound(); kRender(); } };
 
-  // ----- Every note in turn: each for "hold" seconds, "gap" seconds of quiet, then the next one up -----
+  // ----- Every note in turn: each for "hold" seconds, a "gap" second pause, then the next one up -----
+  // After G♯ it starts again from A, or with "Go up an octave each round" from the next A up
+  // (and after the highest octave for the instrument, from the lowest).
+  function kStep(d) {
+    let i = kIdx() + d, o = kp.oct;
+    if (i > 11) { i = 0; if (kp.rise) o = o + 1 > range()[1] ? range()[0] : o + 1; }
+    if (i < 0) { i = 11; }
+    kp.pc = ORDER[i]; kp.oct = o;
+  }
+  function nextName() {
+    const save = { pc: kp.pc, oct: kp.oct };
+    kStep(1); const n = kName(kMidi()); Object.assign(kp, save);
+    return n;
+  }
   function autoClear() { clearTimeout(kAutoTimer); kAutoTimer = 0; }
   function autoNote() {
     autoClear();
@@ -565,13 +641,17 @@
     kPlay();
     kAutoTimer = setTimeout(() => {
       if (kAuto !== 'run') return;
-      const next = () => { if (kAuto !== 'run') return; kp.pc = (kp.pc + 1) % 12; saveKp(); autoNote(); };
-      if (kp.gap > 0) { kOn = false; kStopSound(); silence(0.05); kRender(); kAutoTimer = setTimeout(next, kp.gap * 1000); }
+      const next = () => { if (kAuto !== 'run') return; kStep(1); saveKp(); autoNote(); };
+      // A string is left to ring on into the pause (it fades by itself); a tone stops.
+      kOn = false; kStopSound();
+      if (kp.sound === 'tone') silence(0.12);
+      kRender();
+      if (kp.gap > 0) kAutoTimer = setTimeout(next, kp.gap * 1000);
       else next();
     }, kp.hold * 1000);
   }
   function autoToggle() {
-    if (kAuto === 'run') { kAuto = 'paused'; autoClear(); kOn = false; kStopSound(); silence(0.05); kRender(); return; }
+    if (kAuto === 'run') { kAuto = 'paused'; autoClear(); kOn = false; kStopSound(); silence(0.08); kRender(); return; }
     kAuto = 'run'; autoNote();
   }
   $k('.kf-autobtn').addEventListener('click', autoToggle);
@@ -579,6 +659,7 @@
   const onStep = (cls, fn) => kfSection.querySelectorAll(`.${cls} [data-d]`).forEach((b) => b.addEventListener('click', () => fn(+b.dataset.d)));
   onStep('kf-hold', (d) => { kp.hold = Math.max(1, Math.min(30, kp.hold + d)); saveKp(); kRender(); });
   onStep('kf-gap', (d) => { kp.gap = Math.max(0, Math.min(10, kp.gap + d)); saveKp(); kRender(); });
+  $k('.kf-rise input').addEventListener('change', (e) => { kp.rise = e.target.checked; saveKp(); kRender(); });
   const kChange = () => { saveKp(); if (kOn) kPlay(); else kRender(); };
 
   kfSection.querySelectorAll('.kf-key').forEach((b) => {
@@ -592,21 +673,28 @@
     });
   });
   const semi = (d) => {
-    let m = kMidi() + d;
-    m = Math.max(12 * 2 + 0, Math.min(12 * 7 - 1, m));   // C1 … B5
-    kp.pc = m % 12; kp.oct = Math.floor(m / 12) - 1;
+    let i = kIdx() + d, o = kp.oct;
+    const [lo, hi] = range();
+    if (i > 11) { if (o >= hi) return; i = 0; o++; }
+    if (i < 0) { if (o <= lo) return; i = 11; o--; }
+    kp.pc = ORDER[i]; kp.oct = o;
     kChange();
   };
-  const octave = (d) => { kp.oct = Math.max(1, Math.min(5, kp.oct + d)); kChange(); };
+  const octave = (d) => { const [lo, hi] = range(); kp.oct = Math.max(lo, Math.min(hi, kp.oct + d)); kChange(); };
   onStep('kf-oct', octave);
   kfSection.querySelectorAll('[data-ksound]').forEach((b) => b.addEventListener('click', () => { kp.sound = b.dataset.ksound; kChange(); }));
+  kfSection.querySelectorAll('[data-kinst]').forEach((b) => b.addEventListener('click', () => {
+    if (kp.inst === b.dataset.kinst) return;
+    kp.inst = b.dataset.kinst; kp.oct = START[kp.inst];
+    kChange();
+  }));
 
   // In a window now: nothing to fold
   function kSetOpen() {}
   // × (added by panels.js) or Esc closes the window and stops the sound.
   const kClose = () => { if (window.FretPanels) window.FretPanels.hide('keyfinder'); else { kStop(); kfSection.hidden = true; } };
   // Keys, after clicking in the Key Finder: ← → a semitone, ↑ ↓ an octave,
-  // Space plays / stops the note, T tone/string, A every note in turn / pause, Esc closes.
+  // Space plays / stops the note, T string/tone, A every note in turn / pause, Esc closes.
   kfSection.tabIndex = -1;
   kfSection.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -618,15 +706,24 @@
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); kClose(); }
   });
   kfSection.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) setTimeout(() => kfSection.focus({ preventScroll: true }), 0); });
-  function saveKp() { E.store.set({ keyFinderPrefs: kp }).catch(() => {}); }
-  E.store.get('keyFinderPrefs').then((r) => {
-    const p = r && r.keyFinderPrefs;
+  function saveKp() { E.store.set({ keyFinderPrefs2: kp }).catch(() => {}); }
+  // (keyFinderPrefs2: the octave now says which A the notes start on)
+  E.store.get('keyFinderPrefs2').then((r) => {
+    const p = r && r.keyFinderPrefs2;
     if (p && typeof p === 'object') {
+      if (RANGE[p.inst]) kp.inst = p.inst;
       if (Number.isInteger(p.pc) && p.pc >= 0 && p.pc < 12) kp.pc = p.pc;
-      if (Number.isInteger(p.oct) && p.oct >= 1 && p.oct <= 5) kp.oct = p.oct;
+      const [lo, hi] = range();
+      kp.oct = Number.isInteger(p.oct) ? Math.max(lo, Math.min(hi, p.oct)) : START[kp.inst];
       if (p.sound === 'tone' || p.sound === 'string') kp.sound = p.sound;
       if (Number.isInteger(p.hold) && p.hold >= 1 && p.hold <= 30) kp.hold = p.hold;
       if (Number.isInteger(p.gap) && p.gap >= 0 && p.gap <= 10) kp.gap = p.gap;
+      kp.rise = p.rise === true;
+    } else {
+      // first time: the song's instrument
+      const i = C.getInstrument();
+      kp.inst = i === 'bass' ? 'bass' : i === 'ukulele' ? 'ukulele' : 'guitar';
+      kp.oct = START[kp.inst];
     }
     kRender();
   }).catch(() => {});

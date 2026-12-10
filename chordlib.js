@@ -204,7 +204,11 @@
       b.addEventListener('click', () => C.setView(v));
       seg.appendChild(b);
     });
-    row.append(lbl, rootSel, seg);
+    const nb = h('button', 'cl-btn small primary cl-newchord', '+ New Chord');
+    nb.type = 'button';
+    nb.title = 'Create A New Chord: place the notes and it names the chord for you (handy to find out what you are playing)';
+    nb.addEventListener('click', () => openEditor('', null, true));
+    row.append(lbl, rootSel, seg, h('span', 'cl-grow'), nb);
     setup.appendChild(row);
   }
   // Tuning list for the current instrument (also used by the Scale Editor)
@@ -363,7 +367,7 @@
   //   above the nut: open ○ / don't play ×
   // ---------------------------------------------------------------------------
   let ed = null;
-  function openEditor(name, v) {
+  function openEditor(name, v, isNew = false) {
     const ch = C.parseChord(name);
     const custom = v && v.custom ? C.customs().find((c) => c.id === v.custom) : null;
     const n = C.getTuning().length;
@@ -376,7 +380,10 @@
       fingers: v ? v.fingers.slice() : new Array(n).fill(0),
       root: custom && custom.root != null ? custom.root : ch ? ch.root : (v && v.root != null ? v.root : null),
       base: Math.min(MAX_FRET - 4, fretted.length && Math.max(...fretted) > 5 ? Math.min(...fretted) : 1),
+      isNew,
+      named: !isNew,                // a name you typed (a new chord takes the name it finds until you do)
     };
+    if (isNew) Object.assign(ed, { from: '', name: '', root: null, base: 1 });
     drawEditor();
   }
   const MAX_FRET = 12;
@@ -384,15 +391,16 @@
     renderSetup();                                   // Diagrams/Tabs are off while editing
     detail.textContent = '';
     const head = h('div', 'cl-chordhead');
-    head.append(h('span', 'cl-chordname', ed.id ? 'Edit custom chord' : `Customize ${pretty(ed.from)}`));
+    head.append(h('span', 'cl-chordname', ed.isNew ? 'Create A New Chord' : ed.id ? 'Edit custom chord' : `Customize ${pretty(ed.from)}`));
     detail.appendChild(head);
-    detail.appendChild(h('div', 'cl-sub', ed.id ? 'Note: Changes are saved to this custom chord.' : 'Note: The original chord will not be overwritten.'));
+    detail.appendChild(h('div', 'cl-sub', ed.isNew ? 'Place the notes you play: it names the chord as you go. Save it to keep it as your own.' : ed.id ? 'Note: Changes are saved to this custom chord.' : 'Note: The original chord will not be overwritten.'));
     const nameRow = h('div', 'cl-namerow');
     const input = h('input', 'cl-name');
     input.maxLength = 20; input.spellcheck = false; input.value = ed.name;
     input.setAttribute('aria-label', 'Chord Name (One Word)');
     input.title = 'Chord Name (One Word)';
-    input.addEventListener('input', () => { ed.name = input.value.replace(/\s+/g, ''); if (input.value !== ed.name) input.value = ed.name; });
+    input.placeholder = 'Name';
+    input.addEventListener('input', () => { ed.name = input.value.replace(/\s+/g, ''); ed.named = !!ed.name; if (input.value !== ed.name) input.value = ed.name; });
     const fretSel = select('Fret', Array.from({ length: MAX_FRET - 4 }, (_, k) => [String(k + 1), String(k + 1)]), String(ed.base), (val) => { ed.base = +val; refresh(); });
     nameRow.append(input, h('span', 'cl-lbl', 'Fret'), fretSel);
     detail.appendChild(nameRow);
@@ -404,7 +412,8 @@
     const tabBox = tabEditor(() => refresh(true));
     const sig = h('span', 'cl-card-sig');
     const hint = h('span', 'cl-hint');
-    side.append(tabBox, sig, hint);
+    const ident = h('div', 'cl-ident');
+    side.append(tabBox, sig, hint, ident);
     row.append(gridBox, side);
     detail.appendChild(row);
     const help = h('div', 'cl-hint cl-help');
@@ -426,7 +435,7 @@
       } catch (e) { msg.textContent = e.message; }
     });
     const cancel = h('button', 'cl-btn', 'Cancel');
-    cancel.addEventListener('click', () => { const back = ed.from; ed = null; renderSetup(); showChord(back); });
+    cancel.addEventListener('click', () => { const back = ed.from || selected; ed = null; renderSetup(); showChord(back); });
     acts.append(save, cancel);
     detail.append(acts, msg);
 
@@ -442,8 +451,39 @@
       if (!fromTab) tabBox.update();
       const v = { frets: ed.frets, fingers: ed.fingers, root: ed.root };
       sig.textContent = C.signature(v);
-      const guess = C.nameFor ? C.nameFor(ed.frets) : '';
-      hint.textContent = guess ? `Sounds like ${pretty(guess)}` : '';
+      // What chord is it? The likeliest name, other names it goes by, and its notes.
+      const names = C.namesFor ? C.namesFor(ed.frets) : [];
+      hint.textContent = '';
+      ident.textContent = '';
+      const played = ed.frets.map((f, i) => (f >= 0 ? (C.getTuning()[i] + f) % 12 : null)).filter((x) => x != null);
+      if (!played.length) ident.appendChild(h('div', 'cl-ident-none', 'No notes yet'));
+      else {
+        const top = h('div', 'cl-ident-main');
+        top.append(h('span', 'cl-ident-lbl', 'Chord'), h('b', 'cl-ident-name', names.length ? pretty(names[0]) : '?'));
+        ident.appendChild(top);
+        if (names.length > 1) {
+          const also = h('div', 'cl-ident-also');
+          also.appendChild(h('span', 'cl-ident-lbl', 'Also'));
+          names.slice(1).forEach((nm) => {
+            const b = h('button', 'cl-ident-chip', pretty(nm));
+            b.type = 'button'; b.title = `Call it ${pretty(nm)}`;
+            b.addEventListener('click', () => { ed.name = nm; ed.named = true; input.value = nm; const c = C.parseChord(nm); if (c) ed.root = c.root; refresh(); });
+            also.appendChild(b);
+          });
+          ident.appendChild(also);
+        }
+        const notes = h('div', 'cl-ident-notes');
+        notes.append(h('span', 'cl-ident-lbl', 'Notes'), document.createTextNode([...new Set(played)].map((pc) => pretty(C.SHARP_NAMES[pc])).join(' ')));
+        ident.appendChild(notes);
+      }
+      // a new chord takes the name it finds (until you type one)
+      if (ed.isNew && !ed.named) {
+        ed.name = names[0] || '';
+        input.value = ed.name;
+        const c = names[0] ? C.parseChord(names[0]) : null;
+        const r = c ? c.root : null;
+        if (r !== ed.root) { ed.root = r; gridBox.textContent = ''; gridBox.appendChild(editGrid(() => refresh())); }   // root in red
+      }
     }
     refresh();
     input.focus();
