@@ -35,7 +35,8 @@
   let blob;
   try {
     await document.fonts.ready;
-    blob = await window.FretPDF.build(render, { title });
+    const k = await chrome.storage.local.get('keepParts').catch(() => ({}));
+    blob = await window.FretPDF.build(render, { title, keep: !(k && k.keepParts === false) });
   } catch (e) {
     return fail(`Couldn't create the PDF: ${e.message}`);
   }

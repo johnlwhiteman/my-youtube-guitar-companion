@@ -358,3 +358,6 @@ chrome.runtime.onInstalled.addListener(initAllTabs);
 chrome.runtime.onInstalled.addListener(() => setInsertMenu([], []));
 chrome.runtime.onStartup.addListener(() => setInsertMenu([], []));
 chrome.runtime.onStartup.addListener(initAllTabs);
+
+// The auto backup hides Chrome's download bubble while it saves; make sure it's back on.
+if (chrome.downloads && chrome.downloads.setUiOptions) chrome.downloads.setUiOptions({ enabled: true }).catch(() => {});

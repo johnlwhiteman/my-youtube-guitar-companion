@@ -826,17 +826,38 @@
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
   }
+  // View ▸ Chord Pop-Ups: pointing at a chord name shows its chart, after a short wait.
+  let popsOn = true;
+  const POP_WAIT = 750;
+  let showTimer = 0, pending = null;
+  const sameOcc = (a, b) => a && b && a.name === b.name && a.local.node === b.local.node && a.local.start === b.local.start;
   let moveRaf = 0;
   document.addEventListener('mousemove', (e) => {
     if (popover.contains(e.target)) { clearTimeout(hideTimer); return; }
+    if (!popsOn) return;
     const { clientX: x, clientY: y } = e;
     cancelAnimationFrame(moveRaf);
     moveRaf = requestAnimationFrame(() => {
       const hit = editor.contains(document.elementFromPoint(x, y)) ? occAt(x, y) : null;
-      if (hit) showPop(hit);
-      else if (!popover.hidden) hidePopSoon();
+      if (hit && !popover.hidden && sameOcc(popOcc, hit.occ)) { showPop(hit); return; }   // already showing it
+      if (hit) {
+        if (pending && sameOcc(pending.occ, hit.occ)) { pending = hit; return; }        // still waiting on this one
+        clearTimeout(showTimer); pending = hit;
+        if (!popover.hidden) hidePopSoon();
+        showTimer = setTimeout(() => { const h = pending; pending = null; if (h && popsOn) showPop(h); }, POP_WAIT);
+      } else {
+        clearTimeout(showTimer); pending = null;
+        if (!popover.hidden) hidePopSoon();
+      }
     });
   });
+  const setPops = (v, save = true) => {
+    popsOn = !!v;
+    if (!popsOn) { clearTimeout(showTimer); pending = null; hidePop(); }
+    if (save) E.store.set({ chordPopups: popsOn }).catch(() => {});
+  };
+  if (E.addViewToggle) E.addViewToggle({ label: 'Chord Pop-Ups', icon: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M7 7h5M7 10h5M7 13h3"/><path d="M15 12l5 5-2.2.4L19 20l-1.4.6-1.2-2.6-1.6 1.5z"/></svg>', order: 5, get: () => popsOn, set: (v) => { setPops(v); E.closeMenus(); } });
+  E.store.get('chordPopups').then((r) => setPops(!(r && r.chordPopups === false), false)).catch(() => {});
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && !popover.hidden) hidePopSoon(); });
   window.addEventListener('blur', hidePop);
   document.addEventListener('keydown', hidePop, true);
@@ -1177,7 +1198,7 @@
 
   classify();
   // ---------------------------------------------------------------------------
-  // Lyrics Only: an icon on the formatting toolbar hides the chord lines, tabs,
+  // Edit ▸ Lyrics Only (insert.js puts it in the menu) hides the chord lines, tabs,
   // strum patterns and pictures. Only how the notes look; nothing in them changes.
   // ---------------------------------------------------------------------------
   let lyricsOnly = false;
@@ -1185,29 +1206,68 @@
   function setLyricsOnly(v, save = true) {
     lyricsOnly = !!v;
     document.documentElement.classList.toggle('lyrics-only', lyricsOnly);
-    const b = $('lyricsOnlyBtn');
-    if (b) { b.classList.toggle('lyr-on', lyricsOnly); b.setAttribute('aria-pressed', String(lyricsOnly)); }
     if (save) E.store.set({ notesLook: { lyricsOnly } }).catch(() => {});
-  }
-  {
-    const bar = $('tbScroll');
-    if (bar) {
-      const sepEl = document.createElement('span'); sepEl.className = 'sep';
-      const b = document.createElement('button');
-      b.className = 'tb-btn'; b.id = 'lyricsOnlyBtn'; b.type = 'button';
-      b.title = 'Lyrics Only: hide the chords, tabs, strum patterns and pictures (click again to show them)';
-      b.setAttribute('aria-pressed', 'false');
-      b.innerHTML = LYR_ICON;
-      b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => { setLyricsOnly(!lyricsOnly); if (lyricsOnly) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted).'); });
-      bar.append(sepEl, b);
-    }
   }
   E.store.get('notesLook').then((r) => setLyricsOnly(!!(r && r.notesLook && r.notesLook.lyricsOnly === true), false)).catch(() => {});
 
+  // ---------------------------------------------------------------------------
+  // Guess the key from the chords in the notes: each of the 24 keys is scored by
+  // how many of the song's chords belong to it (and how often they're played),
+  // with a bonus when the song starts or ends on that key's home chord.
+  // ---------------------------------------------------------------------------
+  const KEY_NAMES = { major: ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], minor: ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'] };
+  const MAJOR_FAM = new Set(['', '7', 'maj7', '6', '9', 'maj9', 'add9', '11', '13', '69', '7b9', '7#9', '7b5', '7#5', 'aug', '7sus4']);
+  const MINOR_FAM = new Set(['m', 'm7', 'm6', 'm9', 'madd9', 'mmaj7']);
+  const DIM_FAM = new Set(['dim', 'dim7', 'm7b5']);
+  // the chords that belong to a key: interval from the home note → its kind (M major, m minor, d diminished)
+  const DEGREES = {
+    major: { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'd' },
+    minor: { 0: 'm', 2: 'd', 3: 'M', 5: 'm', 7: 'mM', 8: 'M', 10: 'M' },   // the V can be major (harmonic minor)
+  };
+  function guessKey() {
+    const occ = occurrences();
+    const chords = [];
+    for (const o of occ) {
+      const c = parseChord(o.name);
+      if (!c) continue;
+      const t = c.type || '';
+      const q = DIM_FAM.has(t) ? 'd' : MINOR_FAM.has(t) ? 'm' : MAJOR_FAM.has(t) ? 'M' : 'n';   // n: sus, 5 … either
+      chords.push({ root: c.root, q, name: o.name });
+    }
+    if (!chords.length) return null;
+    const weight = new Map();
+    chords.forEach((c) => { const k = `${c.root}${c.q}`; weight.set(k, (weight.get(k) || 0) + 1); });
+    const first = chords[0], last = chords[chords.length - 1];
+    const topKey = [...weight.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const results = [];
+    for (const mode of ['major', 'minor']) {
+      for (let tonic = 0; tonic < 12; tonic++) {
+        let score = 0;
+        for (const [k, w] of weight) {
+          const root = parseInt(k, 10), q = k.replace(/^\d+/, '');
+          const want = DEGREES[mode][(root - tonic + 12) % 12];
+          if (want && (q === 'n' || want.includes(q))) score += w;
+          else score -= 0.6 * w;
+        }
+        const home = (c) => c.root === tonic && (c.q === 'n' || c.q === (mode === 'major' ? 'M' : 'm'));
+        if (home(first)) score += 1.5;
+        if (home(last)) score += 2;
+        if (topKey === `${tonic}${mode === 'major' ? 'M' : 'm'}`) score += 1;
+        results.push({ tonic, mode, score, name: `${KEY_NAMES[mode][tonic]} ${mode}` });
+      }
+    }
+    results.sort((a, b) => b.score - a.score);
+    const used = [...new Set(chords.map((c) => c.name))];
+    const best = results[0];
+    const sure = results[1] ? Math.max(0, Math.min(1, (best.score - results[1].score + 1) / (used.length + 1))) : 1;
+    // with a capo the shapes are played from it: the song sounds that many half steps higher
+    const sounds = capo ? `${KEY_NAMES[best.mode][(best.tonic + capo) % 12]} ${best.mode}` : '';
+    return { key: best, others: results.slice(1, 3).filter((r) => r.score > best.score - 3), chords: used, count: chords.length, capo, sounds, sure };
+  }
+
   // Shared with the chord library window and tests.
   window.FretChords = {
-    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, namesFor, chordPictures, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
+    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, namesFor, chordPictures, setLyricsOnly, isLyricsOnly: () => lyricsOnly, LYR_ICON, guessKey, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
     customs: () => customs.slice(), addCustom, deleteCustom, useCustoms, cleanCustom,
     toolbox: () => toolbox.slice(), addToToolbox, removeFromToolbox, cleanToolbox,
     defaultIdx, setDefault, signature, tabSvg, getView: () => view, setView, showPanel: (v) => setPanel(v), isPanelOpen: () => panelOpen,

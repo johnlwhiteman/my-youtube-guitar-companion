@@ -1088,26 +1088,7 @@
         handle = null;                      // not allowed here (docked): Chrome's Save As instead
       }
     }
-    if (history.timer) commit();
-    await flushSave();
-    window.dispatchEvent(new Event('mygc:flush'));
-    await new Promise((r) => setTimeout(r, 50));
-    const all = (await store.get(null)) || {};
-    const pick = (prefix) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
-    const data = {
-      app: 'My YouTube Guitar Companion',
-      format: 2,
-      exportedAt: new Date().toISOString(),
-      settings: { mode: all.mode || 'window', dockWidth: all.dockWidth2 || null, zoom: all.zoom || 1 },
-      videos: all.videos || {},
-      loops: pick('loops:'),
-      notes: pick(NOTE_PREFIX),
-      tabs: pick('tabs:'),
-      info: pick('info:'),
-      strums: pick('strums:'),
-      scales: { custom: all.customScales || [] },
-      chords: { custom: all.customChords || [], prefs: all.chordPrefs || {}, toolbox: pick('toolbox:'), tunings: pick('tuning:'), instruments: pick('instrument:'), capos: pick('capo:'), lefty: !!all.lefty },
-    };
+    const data = await backupData();
     const json = JSON.stringify(data, null, 2);
     const nv = Object.keys(data.videos).length;
     try {
@@ -1124,6 +1105,32 @@
     } catch (e) {
       toast(`Backup failed: ${e.message}`, true);
     }
+  }
+  /** Everything, as the object File ▸ Export saves (and the auto backup). */
+  async function backupData({ flush = true } = {}) {
+    if (flush) {
+      if (history.timer) commit();
+      await flushSave();
+      window.dispatchEvent(new Event('mygc:flush'));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const all = (await store.get(null)) || {};
+    const pick = (prefix) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
+    const data = {
+      app: 'My YouTube Guitar Companion',
+      format: 2,
+      exportedAt: new Date().toISOString(),
+      settings: { mode: all.mode || 'window', dockWidth: all.dockWidth2 || null, zoom: all.zoom || 1 },
+      videos: all.videos || {},
+      loops: pick('loops:'),
+      notes: pick(NOTE_PREFIX),
+      tabs: pick('tabs:'),
+      info: pick('info:'),
+      strums: pick('strums:'),
+      scales: { custom: all.customScales || [] },
+      chords: { custom: all.customChords || [], prefs: all.chordPrefs || {}, toolbox: pick('toolbox:'), tunings: pick('tuning:'), instruments: pick('instrument:'), capos: pick('capo:'), lefty: !!all.lefty },
+    };
+    return data;
   }
 
   // ---- Open: read a .json file back (everything is checked before it's used)
@@ -1164,9 +1171,15 @@
     let data;
     try { data = JSON.parse(await file.text()); }
     catch (_) { return toast(`"${file.name}" isn't a valid JSON file.`, true); }
-    if (!data || typeof data !== 'object' || !APP_NAMES.includes(data.app)) {
+    if (!isBackup(data)) {
       return toast(`"${file.name}" isn't a My YouTube Guitar Companion file (.json from File ▸ Export).`, true);
     }
+    const nv = await restoreData(data);
+    toast(`Restored ${file.name} (${nv} video${nv === 1 ? '' : 's'})`);
+  }
+  const isBackup = (data) => !!data && typeof data === 'object' && APP_NAMES.includes(data.app);
+  /** Read a backup (File ▸ Import, File ▸ Recover) into this browser. Returns the number of videos. */
+  async function restoreData(data) {
     if (history.timer) commit();
     await flushSave();
 
@@ -1256,7 +1269,7 @@
     currentVideo = null;
     await loadVideo(showing === GENERAL ? null : showing);
     window.dispatchEvent(new Event('mygc:data-changed'));
-    toast(`Restored ${file.name} (${nv} video${nv === 1 ? '' : 's'})`);
+    return nv;
   }
 
   const openFile = () => { closeMenus(); importFile().catch((e) => toast(`Restore failed: ${e.message}`, true)); };
@@ -1505,6 +1518,7 @@
     setLeaveHook: (fn) => { leaveHook = fn; },
     getVideo: () => (currentVideo && currentVideo !== GENERAL ? currentVideo : null),
     onVideo: (fn) => videoListeners.push(fn),
+    backupData, restoreData, isBackup, pickImportFile,
   };
 
   init();

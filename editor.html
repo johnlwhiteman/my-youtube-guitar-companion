@@ -52,23 +52,6 @@
     <button class="vd-hint-x" id="vdHintClose" title="Hide" aria-label="Hide"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
 
-  <div class="chordbar" id="chordBar" aria-label="Chord Settings">
-    <span class="cb-controls" id="chordControls"></span>
-    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chord Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scale Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tab Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-    <button class="icon-btn cb-editor" id="strumEditorBtn" title="Strum Editor">
-      <svg viewBox="0 0 24 24" class="edicon"><path d="M5 3v11M2.5 11.5L5 14l2.5-2.5" class="ln"/><path d="M12 14V3M9.5 5.5L12 3l2.5 2.5" class="ln"/><path d="M17 4l4 4M21 4l-4 4" class="ln"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
-    </button>
-  </div>
-
-  <!-- ===== Editor title row: show/hide the formatting tools and the notes (panels.js) ===== -->
   <section class="loops collapsed" id="loops" aria-label="Loops">
     <!-- Title + live time -->
     <div class="lp-head">
@@ -230,6 +213,23 @@
     </div>
   </section>
 
+  <div class="chordbar" id="chordBar" aria-label="Chord Settings">
+    <span class="cb-controls" id="chordControls"></span>
+    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chord Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scale Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tab Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+    <button class="icon-btn cb-editor" id="strumEditorBtn" title="Strum Editor">
+      <svg viewBox="0 0 24 24" class="edicon"><path d="M5 3v11M2.5 11.5L5 14l2.5-2.5" class="ln"/><path d="M12 14V3M9.5 5.5L12 3l2.5 2.5" class="ln"/><path d="M17 4l4 4M21 4l-4 4" class="ln"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
+    </button>
+  </div>
+
+  <!-- ===== Editor title row: show/hide the formatting tools and the notes (panels.js) ===== -->
   <!-- ===== Formatting toolbar ===== -->
   <div class="toolbar" role="toolbar" aria-label="Formatting">
     <div class="tb-scroll" id="tbScroll">
@@ -351,6 +351,7 @@
   <div class="toast" id="toast" role="status"></div>
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
 
+  <script src="sections.js"></script>
   <script src="pdf.js"></script>
   <script src="editor.js"></script>
   <script src="loops.js"></script>
@@ -365,8 +366,11 @@
   <script src="overlay.js"></script>
   <script src="gpexport.js"></script>
   <script src="docx.js"></script>
+  <script src="pages.js"></script>
+  <script src="mictuner.js"></script>
   <script src="panels.js"></script>
   <script src="songinfo.js"></script>
   <script src="strums.js"></script>
+  <script src="autobackup.js"></script>
 </body>
 </html>

@@ -14,14 +14,18 @@
 - 🎼 **Chord Editor:** a big chord library with every fingering, plus your own shapes. Any tuning, any capo.
 - 🌈 **Scale Editor:** scales and modes on the fretboard, by position, with the tab underneath.
 - 🎚️ **Tab Editor:** write riffs and solos as tab, with bends, slides and hammer-ons. Export to Guitar Pro.
-- ↕️ **Strum Editor:** strum patterns as counts with arrows *and* as music notation. 30+ presets you can hear before you pick one, accents, mutes and rests.
+- ↕️ **Strum Editor:** strum patterns as counts with arrows *and* as music notation. Type a pattern like `D DU -U DU` and both follow. 30+ presets you can hear before you pick one, accents, mutes and rests.
 - 🐱 **Metronome:** a lucky cat that waves on the beat. Tap or let it guess the BPM, and it follows the video's speed.
 - 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included.
-- 🔑 **Key Finder:** play any note against the song, or let it play every note in turn, to find the key by ear.
+- 🎙️ **Mic Tuner:** tune by listening through your microphone, with a needle and big digital readout, for any instrument and tuning.
+- 🔑 **Note Finder:** play any note against the song, or let it play every note in turn, to find the key by ear.
 - 🔗 **Song Notes:** your own notes for each song, plus links with your labels (lesson, tabs, cover …) that open in a new window.
 - 📺 **Chords on the video:** a small panel over the video with the song's chords and fingerings.
 - 💾 **Save, export and import:** a song as PDF or Word, every song to one backup file, and tabs to Guitar Pro (`.gp3`).
+- 🛟 **Auto backup:** every song is backed up by itself to your Downloads folder each day (the last 7 days kept), and **File ▸ Recover** brings them back.
 - 🎤 **Lyrics only:** hide the chords with one click, and space the lyrics one or two lines apart.
+- 🖨️ **Ready to print:** page breaks where you want them (Ctrl+Enter), each song section (verse, chorus …) kept on one page, and **Tidy Up** to clean stray spaces and empty lines.
+- 🗝️ **Guess the key:** from the chords in your notes, with what it sounds like with a capo.
 
 ![The companion: loops, chords over lyrics and the song's chord charts](docs/screenshots/main.png)
 
@@ -31,7 +35,7 @@
 2. **Open a song on YouTube** and click the lucky-cat icon in Chrome's toolbar. The companion opens beside the video.
 3. **Take notes:** type chords on one line and the lyrics under it, or use **Edit ▸ Insert Captions/Subtitles**.
 4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Lower **Speed** to slow it down without changing the pitch.
-5. **Open the tools:** **Tools ▸ Editors** has the Chord, Scale, Tab and Strum editors; **Tools** also opens the Metronome, Tuner and Key Finder, each in its own little window.
+5. **Open the tools:** **Edit** has the Chord, Scale, Tab and Strum editors; **Tools** opens Loops, the Metronome, Tuner, Mic Tuner and Note Finder (each in its own little window).
 6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Export ▸ All Songs** saves every song to one file (**Import** reads it back); **File ▸ Save** makes a PDF or Word document of a song.
 
 Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
@@ -63,16 +67,16 @@ The counts with arrows above and the same pattern in music notation below. Edit 
 
 ![Strum Editor](docs/screenshots/strum-editor.png)
 
-### Metronome, Tuner and Key Finder
+### Metronome, Tuner and Note Finder
 Small windows you can move anywhere and close when you're done.
 
 | 🐱 Metronome | 🎯 Tuner |
 |---|---|
 | ![Metronome](docs/screenshots/metronome.png) | ![Tuner](docs/screenshots/tuner.png) |
 
-**🔑 Key Finder**
+**🔑 Note Finder**
 
-![Key Finder](docs/screenshots/key-finder.png)
+![Note Finder](docs/screenshots/key-finder.png)
 
 ## 🔒 Privacy
 

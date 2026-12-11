@@ -157,7 +157,7 @@
     src.start(t);
     voices.push({ src, gain });
   }
-  /** A fuller plucked note (the Key Finder's String): the string, a second one a hair sharp (a real
+  /** A fuller plucked note (the Note Finder's String): the string, a second one a hair sharp (a real
    *  string never vibrates one way only), the pick, and the wooden body's resonances. */
   let pickNoise = null;
   const BODY = { guitar: [[105, 5], [210, 3], [2800, -3]], bass: [[80, 4], [160, 3], [1800, -4]], ukulele: [[300, 4], [560, 3], [3200, -4]] };
@@ -247,7 +247,7 @@
           <span class="tn-lbl">A4</span>
           <button data-a4="-1" aria-label="Lower">−</button><input class="tn-a4in" type="text" inputmode="numeric" aria-label="A4 in hertz"><span class="tn-hz">Hz</span><button data-a4="1" aria-label="Higher">+</button>
         </span>
-        <label class="tn-vol" title="Volume (Tuner and Key Finder)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><input type="range" min="0" max="100" aria-label="Volume"></label>
+        <label class="tn-vol" title="Volume (Tuner and Note Finder)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><input type="range" min="0" max="100" aria-label="Volume"></label>
       </div>
     </div>`;
   const metroEl = document.getElementById('metro');
@@ -346,7 +346,7 @@
     current = -1;
     mark();
   }
-  // The Key Finder (below) and the Tuner share the speakers: one at a time.
+  // The Note Finder (below) and the Tuner share the speakers: one at a time.
   let otherStop = () => {};
   function quietTuner() { clearTimers(); looping = false; current = -1; mark(); }
   /** Play one string: a tone that keeps going, or a pluck (again and again with Repeat). */
@@ -503,7 +503,7 @@
   window.addEventListener('mygc:tuning-changed', () => {
     const wasLooping = looping, was = current;
     clearTimers();
-    if (wasLooping || was >= 0) silence(0.02);       // (the Key Finder keeps playing)
+    if (wasLooping || was >= 0) silence(0.02);       // (the Note Finder keeps playing)
     looping = false; current = -1;
     renderStrings();
     if (wasLooping) startLoop(); else if (was >= 0) playOne(Math.min(was, notes().length - 1));
@@ -511,7 +511,7 @@
 
 
   // ===========================================================================
-  // Key Finder (its own small window: Tools ▸ Key Finder)
+  // Note Finder (its own small window: Tools ▸ Note Finder)
   // Twelve notes, from A. Click one to hear it, and keep it going while the
   // song plays; when it sits right with the music, that's the song's root (its
   // key). Or let it play every note in turn.
@@ -531,11 +531,11 @@
   const kfSection = h('section', 'metro tuner keyfinder');
   kfSection.id = 'keyfinder';
   kfSection.hidden = true;
-  kfSection.setAttribute('aria-label', 'Key Finder');
+  kfSection.setAttribute('aria-label', 'Note Finder');
   const stepBox = (cls, lbl, unit, title, label) => `<span class="tn-step ${cls}" title="${title}">${lbl ? `<span class="tn-step-lbl">${lbl}</span>` : ''}<button data-d="-1" aria-label="Less">−</button><input type="text" inputmode="numeric" aria-label="${label}" readonly>${unit ? `<span class="tn-unit">${unit}</span>` : ''}<button data-d="1" aria-label="More">+</button></span>`;
   const seg = (attr, items, label) => `<div class="tn-seg kf-seg" role="radiogroup" aria-label="${label}">${items.map(([v, t, tip]) => `<button data-${attr}="${v}" role="radio"${tip ? ` title="${tip}"` : ''}>${t}</button>`).join('')}</div>`;
   kfSection.innerHTML = `
-    <div class="mt-head"><span class="lp-title mt-title">Key Finder</span></div>
+    <div class="mt-head"><span class="lp-title mt-title">Note Finder</span></div>
     <div class="kf-top">
       <div class="kf-keys" role="group" aria-label="Notes: click one to hear it, again to stop">
         ${ORDER.map((pc) => `<button class="kf-key" data-pc="${pc}" title="${NAMES[pc]}: click to hear it, again to stop">${NAMES[pc]}</button>`).join('')}
@@ -544,7 +544,7 @@
     <div class="mt-row kf-row">
       ${seg('kinst', INSTS, 'Instrument')}
       ${seg('ksound', [['string', 'String', 'A plucked string, again every few seconds (T)'], ['tone', 'Tone', 'A steady sound (T)']], 'Sound')}
-      ${stepBox('kf-oct', 'From', '', 'Octave: the twelve notes go up from this A (↑ ↓)', 'Lowest note')}
+      ${stepBox('kf-oct', 'Pitch', '', 'How high the notes are (↑ ↓)', 'Pitch')}
       <span class="kf-now" aria-live="polite"></span>
     </div>
     <div class="kf-auto">
@@ -565,7 +565,7 @@
   const $k = (sel) => kfSection.querySelector(sel);
   const kIdx = () => (kp.pc + 3) % 12;                          // 0 = A … 11 = G♯/A♭
   const kMidi = () => 12 * (kp.oct + 1) + 9 + kIdx();
-  const kName = (m) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
+  const kName = (m) => NAMES[m % 12];   // just the letter (no octave number)
   const range = () => RANGE[kp.inst] || RANGE.guitar;
   function kStopSound() { kTimers.forEach(clearTimeout); kTimers = []; }
   function kRender() {
@@ -573,7 +573,7 @@
     kfSection.querySelectorAll('.kf-key').forEach((b) => { b.classList.toggle('sel', +b.dataset.pc === kp.pc); b.classList.toggle('on', kOn && +b.dataset.pc === kp.pc); });
     kfSection.querySelectorAll('[data-ksound]').forEach((b) => { const on = b.dataset.ksound === kp.sound; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
     kfSection.querySelectorAll('[data-kinst]').forEach((b) => { const on = b.dataset.kinst === kp.inst; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    $k('.kf-oct input').value = `A${kp.oct}`;
+    { const [lo, hi] = range(); const names = hi - lo >= 2 ? ['Low', 'Mid', 'High'] : ['Low', 'High']; $k('.kf-oct input').value = names[Math.max(0, Math.min(names.length - 1, kp.oct - lo))]; }
     const [lo, hi] = range();
     kfSection.querySelectorAll('.kf-oct [data-d]').forEach((b) => { b.disabled = +b.dataset.d < 0 ? kp.oct <= lo : kp.oct >= hi; });
     const now = $k('.kf-now');
@@ -693,7 +693,7 @@
   function kSetOpen() {}
   // × (added by panels.js) or Esc closes the window and stops the sound.
   const kClose = () => { if (window.FretPanels) window.FretPanels.hide('keyfinder'); else { kStop(); kfSection.hidden = true; } };
-  // Keys, after clicking in the Key Finder: ← → a semitone, ↑ ↓ an octave,
+  // Keys, after clicking in the Note Finder: ← → a semitone, ↑ ↓ an octave,
   // Space plays / stops the note, T string/tone, A every note in turn / pause, Esc closes.
   kfSection.tabIndex = -1;
   kfSection.addEventListener('keydown', (e) => {
@@ -752,7 +752,7 @@
     if (prev) prev(menu);
     const tab = [...menu.children].findIndex((x) => /Tab Editor/.test(x.textContent));
     const it = E.item({ html: `${FORK}<span>Tuner</span>`, onPick: open });
-    const kf = E.item({ html: '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 5v8M12 5v8M16 5v8" /><path d="M8 13v6M12 13v6M16 13v6" stroke-width="1.2"/></svg><span>Key Finder</span>', onPick: openKeyFinder });
+    const kf = E.item({ html: '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 5v8M12 5v8M16 5v8" /><path d="M8 13v6M12 13v6M16 13v6" stroke-width="1.2"/></svg><span>Note Finder</span>', onPick: openKeyFinder });
     if (tab >= 0 && menu.children[tab + 1]) { menu.insertBefore(kf, menu.children[tab + 1]); menu.insertBefore(it, kf); } else menu.append(it, kf);
   };
   const btn = document.getElementById('tunerBtn');

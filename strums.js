@@ -41,6 +41,49 @@
     return out;
   };
   const steps = (p) => p.beats * p.sub * p.bars;
+  // ----- The typed form: one group per beat, e.g. "D DU -U DU" (> accents, | between bars) -----
+  function compact(p) {
+    const perBar = p.beats * p.sub, out = [];
+    for (let b = 0; b < p.bars; b++) {
+      const beats = [];
+      for (let k = 0; k < p.beats; k++) {
+        let g = '';
+        for (let j = 0; j < p.sub; j++) {
+          const i = b * perBar + k * p.sub + j, v = p.cells[i];
+          g += v ? `${p.acc && p.acc[i] ? '>' : ''}${v}` : '-';
+        }
+        g = g.replace(/-+$/, '') || '-';
+        beats.push(g);
+      }
+      out.push(beats.join(' '));
+    }
+    return out.join(' | ');
+  }
+  function parseCompact(text, p) {
+    const toks = String(text).toUpperCase().replace(/\|/g, ' ').replace(/[.·_]/g, '-').trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) return { error: 'Type at least one beat, like  D DU -U DU' };
+    const beats = [];
+    for (const t of toks) {
+      const steps2 = [];
+      for (let i = 0; i < t.length; i++) {
+        let c = t[i], acc = false;
+        if (c === '>') { acc = true; c = t[++i]; }
+        if (!c || !'DUX-'.includes(c)) return { error: `“${t}”: use D, U, X, - and >` };
+        steps2.push({ v: c === '-' ? '' : c, acc: acc && c !== '-' });
+      }
+      beats.push(steps2);
+    }
+    const longest = Math.max(...beats.map((b) => b.length));
+    const allowed = subsFor(p.beats).map(([v]) => v);
+    const sub = allowed.find((v) => v >= longest);   // the plainest notes that hold the busiest beat
+    if (!sub) return { error: `A beat can hold at most ${allowed[allowed.length - 1]} strokes here` };
+    const bars = Math.min(MAX_BARS, Math.max(1, Math.ceil(beats.length / p.beats)));
+    if (beats.length > MAX_BARS * p.beats) return { error: `That's more than ${MAX_BARS} bars` };
+    const n = bars * p.beats * sub;
+    const cells = Array(n).fill(''), acc = Array(n).fill(false);
+    beats.forEach((b, k) => b.forEach((st, j) => { cells[k * sub + j] = st.v; acc[k * sub + j] = st.acc; }));
+    return { sub, bars, cells, acc };
+  }
   const VALUES = ['D', 'U', 'X', ''];
   const NAMES = { D: 'Down', U: 'Up', X: 'Mute', '': 'Rest' };
   // '>' in front of a stroke accents it
@@ -540,6 +583,37 @@
       volume(),
     );
     right.appendChild(shape);
+
+    // Type it: one group per beat, like  D DU -U DU  (the grid and the staff follow)
+    const typed = h('div', 'sr-row sr-typed');
+    const tl = h('label', 'sr-typed-lbl', 'Type it');
+    const ti = h('input', 'sr-typed-in');
+    ti.type = 'text'; ti.spellcheck = false; ti.value = compact(cur);
+    ti.placeholder = 'D DU -U DU';
+    ti.setAttribute('aria-label', 'Type the pattern: one group per beat');
+    ti.title = 'One group per beat, a space between beats: D down, U up, X mute, - rest, > before a stroke to accent it, | between bars.\nFor example  D DU -U DU  is the folk/pop strum. A group with more strokes than the beat has room for switches to shorter notes (8ths, 16ths).';
+    const tm = h('span', 'sr-typed-msg', '');
+    tl.htmlFor = ti.id = 'srTyped';
+    let typedT = 0;
+    const applyTyped = (final) => {
+      const r = parseCompact(ti.value, cur);
+      if (r.error) { tm.textContent = r.error; tm.classList.add('bad'); return; }
+      tm.textContent = ''; tm.classList.remove('bad');
+      const same = r.sub === cur.sub && r.bars === cur.bars && r.cells.join() === cur.cells.join() && r.acc.join() === cur.acc.join();
+      if (same) return;
+      Object.assign(cur, { sub: r.sub, bars: r.bars, cells: r.cells, acc: r.acc });
+      sel = Math.min(sel, cur.cells.length - 1);
+      changed();
+      const pos = ti.selectionStart;
+      renderEditor();
+      const again = right.querySelector('.sr-typed-in');
+      if (again && !final) { again.focus(); again.setSelectionRange(pos, pos); }
+    };
+    ti.addEventListener('input', () => { clearTimeout(typedT); typedT = setTimeout(() => applyTyped(false), 450); });
+    ti.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typedT); applyTyped(true); ti.value = compact(cur); } });
+    ti.addEventListener('blur', () => { clearTimeout(typedT); applyTyped(true); });
+    typed.append(tl, ti, tm);
+    right.appendChild(typed);
 
     const labels = countLabels(cur);
     const perBar = cur.beats * cur.sub;
@@ -1044,23 +1118,36 @@
     if (prev) prev(menu);
     const it = E.item({ html: `${ICON.title}<span>Strum Editor</span>`, onPick: () => open() });
     menu.appendChild(it);
-    // Arrange: an "Editors" group (Chord, Scale, Tab, Strum), then the other tools.
+    // Tools has just the tools: Loops, Metronome, Tuner, Mic Tuner, Note Finder.
+    // (The four editors are in the Edit menu.)
     const all = [...menu.children].filter((x) => x.classList.contains('menu-item'));
     const find = (re) => all.find((x) => re.test(x.textContent.trim()));
-    const eds = [[/Chord Editor$/, 'Chord'], [/Scale Editor$/, 'Scale'], [/Tab Editor$/, 'Tab'], [/Strum Editor$/, 'Strum']]
-      .map(([re, name]) => { const x = find(re); if (x) { const sp = [...x.querySelectorAll(':scope > span')].find((n) => !n.classList.contains('hint')); if (sp) sp.textContent = name; } return x; }).filter(Boolean);
-    const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Key Finder$/].map(find).filter(Boolean);
+    const eds = [/Chord Editor$/, /Scale Editor$/, /Tab Editor$/, /Strum Editor$/].map(find).filter(Boolean);
+    const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Mic Tuner$/, /^Note Finder$/].map(find).filter(Boolean);
     const rest = all.filter((x) => !eds.includes(x) && !tools.includes(x));
-    const group = (t) => { const g = h('div', 'menu-group', t); g.setAttribute('role', 'presentation'); return g; };
     menu.textContent = '';
-    menu.append(group('Editors'), ...eds, E.sep(), group('Tools'), ...tools);
+    menu.append(...tools);
     if (rest.length) menu.append(E.sep(), ...rest);
+  };
+  // Edit ▸ Editors: Chord, Scale, Tab, Strum (at the top of the Edit menu)
+  const prevEdit = E.builders.editMenu;
+  E.builders.editMenu = (menu) => {
+    if (prevEdit) prevEdit(menu);
+    const icon = (id) => { const b = document.getElementById(id); const svg = b && b.querySelector('svg'); return svg ? svg.outerHTML : ''; };
+    const g = h('div', 'menu-group', 'Editors'); g.setAttribute('role', 'presentation');
+    const items = [
+      ['chordEditorBtn', 'Chord Editor', () => window.FretChordLib && window.FretChordLib.open()],
+      ['scaleEditorBtn', 'Scale Editor', () => window.FretScales && window.FretScales.open()],
+      ['tabEditorBtn', 'Tab Editor', () => window.FretTabs && window.FretTabs.open()],
+      ['strumEditorBtn', 'Strum Editor', () => open()],
+    ].map(([id, label, fn]) => E.item({ html: `${icon(id)}<span>${label}</span>`, onPick: () => { E.closeMenus(); fn(); } }));
+    menu.prepend(g, ...items, E.sep());
   };
   const btn = document.getElementById('strumEditorBtn');
   if (btn) btn.addEventListener('click', () => open());
 
   window.FretStrums = {
-    open, insertSaved, cleanStrum, textLines, reshape, staffSvg, PRESETS,
+    open, insertSaved, cleanStrum, textLines, reshape, staffSvg, compact, parseCompact, PRESETS,
     list: () => strums.map((s) => ({ id: s.id, name: s.name })),
   };
 })();

@@ -101,6 +101,49 @@
     });
     E.toast(n === 0 ? 'No empty lines between lyrics; one before each section' : `${n === 1 ? 'One empty line' : 'Two empty lines'} between lyrics; ${n + 1} before each section`);
   }
+  // Edit ▸ Guess the Key: from the chords in your notes
+  function showKey() {
+    E.closeMenus();
+    const g = window.FretChords.guessKey();
+    if (!g) { E.toast('No chords yet: write them over your lyrics (like  G   D   Em   C), then try again.'); return; }
+    let ov = document.getElementById('keyGuess');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'keyGuess'; ov.className = 'cl-overlay kg-overlay';
+      ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
+      ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); ov.hidden = true; } });
+      document.body.appendChild(ov);
+    }
+    const sure = g.sure > 0.5 ? 'Very likely' : g.sure > 0.2 ? 'Likely' : 'Maybe';
+    ov.innerHTML = `
+      <div class="cl-win kg-win" role="dialog" aria-modal="true" aria-label="Guess the Key" tabindex="-1">
+        <div class="cl-head"><span class="cl-title">Guess the Key</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="kg-body">
+          <div class="kg-sure">${sure}</div>
+          <div class="kg-key">${esc(g.key.name)}</div>
+          ${g.capo ? `<div class="kg-capo">With the capo on fret ${g.capo}, it sounds in <b>${esc(g.sounds)}</b>.</div>` : ''}
+          ${g.others.length ? `<div class="kg-also">Could also be ${g.others.map((o) => `<b>${esc(o.name)}</b>`).join(' or ')}</div>` : ''}
+          <div class="kg-from">From ${g.count} chord${g.count === 1 ? '' : 's'} in your notes: ${g.chords.map(esc).join(' · ')}</div>
+          <div class="kg-acts"><button class="cl-btn primary kg-add" type="button">Add To Notes</button><button class="cl-btn kg-close" type="button">Close</button></div>
+        </div>
+      </div>`;
+    ov.hidden = false;
+    const close = () => { ov.hidden = true; };
+    ov.querySelector('.cl-close').addEventListener('click', close);
+    ov.querySelector('.kg-close').addEventListener('click', close);
+    ov.querySelector('.kg-add').addEventListener('click', () => {
+      close();
+      const line = `Key: ${g.key.name}${g.capo ? ` (capo ${g.capo}: sounds in ${g.sounds})` : ''}`;
+      const first = [...editorEl.children].find((b) => !/^H[1-3]$/.test(b.tagName));
+      E.asOneStep(() => {
+        const p = document.createElement('p'); p.textContent = line;
+        const gap = document.createElement('p'); gap.appendChild(document.createElement('br'));
+        if (first) { first.before(p); if (first.textContent.trim()) first.before(gap); } else editorEl.append(p);
+      });
+      E.toast(`Added “${line}” under the title`);
+    });
+    ov.querySelector('.kg-win').focus();
+  }
   function sectionItems(m) {
     [['Intro'], ['Verse'], ['Verse #'], ['Chorus']].forEach(([label]) =>
       m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, hint: label === 'Verse #' ? 'next number' : '', onPick: () => insertSection(label === 'Verse #' ? `Verse ${nextVerse()}` : label) })));
@@ -182,7 +225,15 @@
         const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
       },
     }), E.sep());
-    menu.append(gapItem, E.sep());
+    const FC = window.FretChords;
+    const lyr = FC && FC.setLyricsOnly ? E.item({
+      html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: FC.isLyricsOnly(),
+      onPick: () => { E.closeMenus(); const on = !FC.isLyricsOnly(); FC.setLyricsOnly(on); if (on) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). Edit ▸ Lyrics Only again shows them.'); },
+    }) : null;
+    menu.append(gapItem);
+    if (lyr) menu.append(lyr);
+    if (FC && FC.guessKey) menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess the Key</span>', onPick: showKey }));
+    menu.append(E.sep());
     menu.append(
       E.item({ html: `${ICON.chordEd}<span>Insert Chord</span>`, onPick: insertChord }),
       E.item({

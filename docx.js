@@ -107,10 +107,14 @@
   async function documentXml(media) {
     const body = [];
     const blocks = [...editor.children];
+    // keep each part (a section, or a verse) on one page: "keep with next" on all but its last line
+    const keepNext = new Set();
+    const P = window.FretPages;
+    if (window.FretSections) window.FretSections.blocksToKeep(editor, P ? P.keep() : true).forEach((g) => g.slice(0, -1).forEach((b) => keepNext.add(b)));
     for (const b of blocks) {
       const cl = b.classList;
       const tag = b.tagName;
-      let ppr = '<w:spacing w:before="0" w:after="0"/>';
+      let ppr = `${keepNext.has(b) ? '<w:keepNext/>' : ''}<w:spacing w:before="0" w:after="0"/>`;
       const base = { font: MONO, size: 21 };                     // 10.5 pt, fixed width so chords stay over their words
       if (/^H[1-3]$/.test(tag)) {
         Object.assign(base, { font: 'Calibri', b: true, size: { H1: 40, H2: 32, H3: 26 }[tag] });
@@ -124,6 +128,7 @@
         for (const li of b.querySelectorAll('li')) body.push(`<w:p><w:pPr>${ppr}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="${MONO}" w:hAnsi="${MONO}"/><w:sz w:val="21"/></w:rPr><w:t xml:space="preserve">•  </w:t></w:r>${await runs(li, base, media)}</w:p>`);
         continue;
       }
+      if (tag === 'HR' && cl.contains('fn-pagebreak')) { body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>'); continue; }
       if (tag === 'HR') { body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="AAAAAA"/></w:pBdr></w:pPr></w:p>'); continue; }
       body.push(`<w:p><w:pPr>${ppr}</w:pPr>${await runs(b, base, media)}</w:p>`);
     }

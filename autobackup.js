@@ -1,0 +1,253 @@
+/* My YouTube Guitar Companion · auto backup and File ▸ Recover.
+ *
+ * Auto backup: a while after your songs change (at most every 10 minutes), everything is
+ * saved, the same as File ▸ Export ▸ All Songs, to
+ *   Downloads/My YouTube Guitar Companion/My YouTube Guitar Companion autosave 2026-12-11.json
+ * One file a day (the day's file is updated), the last 7 days kept. Nothing is written
+ * while there are no songs, and a much smaller backup never replaces a bigger one from
+ * the same day (it gets a file of its own), so a lost or emptied library can't wipe out
+ * the backup you'd recover it from.
+ *
+ * File ▸ Recover… lists the auto backups and reads one back (like Import). When the
+ * library is empty and a backup exists, it offers to recover straight away.
+ */
+(() => {
+  'use strict';
+  const E = window.FretEditor;
+  if (!E || !E.hasChrome || !chrome.downloads) return;
+
+  const APP = 'My YouTube Guitar Companion';
+  const FOLDER = APP;                                  // inside Downloads
+  const BASE = `${APP} autosave`;
+  const NAME_RE = /My YouTube Guitar Companion autosave (\d{4}-\d{2}-\d{2})( \d{4})?\.json$/;
+  const KEEP_DAYS = 7;
+  const WAIT = 90e3;                                   // after the first change
+  const MIN_GAP = 10 * 60e3;                           // between backups
+  const DATA_KEY = /^(notes|loops|tabs|strums|info|toolbox|tuning|instrument|capo):|^(videos|customScales|customChords|chordPrefs|lefty)$/;
+  const ICON = {
+    recover: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+    auto: '<svg viewBox="0 0 24 24"><path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3"/><path d="M9 15.5l2 2 4-4"/></svg>',
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const size = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  const when = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  let on = true;
+  let backups = [];                                    // newest first: DownloadItems that still exist
+  E.store.get('autoBackup').then((r) => { on = !(r && r.autoBackup === false); }).catch(() => {});
+
+  /** The auto backups still on disk, newest first (one entry per file). */
+  async function list() {
+    let items = [];
+    try { items = await chrome.downloads.search({ filenameRegex: 'My YouTube Guitar Companion autosave', exists: true, state: 'complete', orderBy: ['-endTime'] }); } catch (_) {}
+    const seen = new Set();
+    backups = items.filter((d) => NAME_RE.test(d.filename.replace(/\\/g, '/')) && !seen.has(d.filename) && seen.add(d.filename));
+    return backups;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Writing
+  // ---------------------------------------------------------------------------
+  let timer = 0;
+  function schedule(ms = WAIT) { if (!timer && on) timer = setTimeout(() => { timer = 0; run().catch(() => {}); }, ms); }
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && Object.keys(ch).some((k) => DATA_KEY.test(k))) schedule(); });
+
+  const songCount = (data) => new Set([...Object.keys(data.videos || {}), ...Object.keys(data.notes || {}).filter((k) => k !== '_general' && data.notes[k] && /\S/.test(String(data.notes[k].html).replace(/<[^>]*>|&nbsp;/g, '')))]).size;
+
+  /** Write today's backup now (force: also when Auto Backup is off or one was just made). */
+  async function run(force = false) {
+    if (!on && !force) return null;
+    const r = (await E.store.get('autoBackupLast')) || {};
+    const since = Date.now() - (r.autoBackupLast || 0);
+    if (!force && since < MIN_GAP) { schedule(MIN_GAP - since + 1000); return null; }
+    const data = await E.backupData({ flush: force });
+    if (!songCount(data)) return null;               // nothing to keep: never write an empty backup
+    await E.store.set({ autoBackupLast: Date.now() });
+    data.autosave = true;
+    const json = JSON.stringify(data);
+    // Today's file, unless the new one is much smaller than it (then a file of its own)
+    const today = day();
+    const existing = (await list()).find((d) => d.filename.replace(/\\/g, '/').endsWith(`${BASE} ${today}.json`));
+    const smaller = existing && existing.fileSize > 20000 && json.length < existing.fileSize * 0.6;
+    const t = new Date();
+    const name = `${FOLDER}/${BASE} ${today}${smaller ? ` ${pad(t.getHours())}${pad(t.getMinutes())}` : ''}.json`;
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const quiet = await hideBubble(true);
+    let id;
+    try {
+      id = await chrome.downloads.download({ url, filename: name, saveAs: false, conflictAction: 'overwrite' });
+      await finished(id);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (quiet) await hideBubble(false);
+    }
+    await tidyUp(id);
+    return name;
+  }
+  // Don't flash Chrome's download bubble for every auto backup (needs downloads.ui).
+  async function hideBubble(hide) {
+    if (!chrome.downloads.setUiOptions) return false;
+    try { await chrome.downloads.setUiOptions({ enabled: !hide }); return true; } catch (_) { return false; }
+  }
+  // Never leave Chrome's download bubble switched off (if this page closed mid-backup).
+  hideBubble(false);
+  window.addEventListener('pagehide', () => { if (chrome.downloads.setUiOptions) chrome.downloads.setUiOptions({ enabled: true }).catch(() => {}); });
+  function finished(id) {
+    return new Promise((resolve) => {
+      const done = () => { chrome.downloads.onChanged.removeListener(on1); clearTimeout(t); resolve(); };
+      const on1 = (d) => { if (d.id === id && d.state && d.state.current !== 'in_progress') done(); };
+      const t = setTimeout(done, 15000);
+      chrome.downloads.onChanged.addListener(on1);
+      chrome.downloads.search({ id }).then(([d]) => { if (d && d.state !== 'in_progress') done(); }).catch(() => {});
+    });
+  }
+  // One history entry per file, and only the last KEEP_DAYS days of files.
+  async function tidyUp(newId) {
+    try {
+      const [mine] = await chrome.downloads.search({ id: newId });
+      if (mine) {
+        const same = await chrome.downloads.search({ filename: mine.filename });
+        for (const d of same) if (d.id !== newId) await chrome.downloads.erase({ id: d.id });
+      }
+      const all = await list();
+      const days = [...new Set(all.map((d) => NAME_RE.exec(d.filename.replace(/\\/g, '/'))[1]))].sort().reverse();
+      const keep = new Set(days.slice(0, KEEP_DAYS));
+      for (const d of all) {
+        if (keep.has(NAME_RE.exec(d.filename.replace(/\\/g, '/'))[1])) continue;
+        try { await chrome.downloads.removeFile(d.id); } catch (_) {}
+        try { await chrome.downloads.erase({ id: d.id }); } catch (_) {}
+      }
+      await list();
+    } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reading back
+  // ---------------------------------------------------------------------------
+  async function readBackup(d) {
+    // With "Allow access to file URLs" on (chrome://extensions ▸ Details) it's read directly …
+    let allowed = false;
+    try { allowed = await chrome.extension.isAllowedFileSchemeAccess(); } catch (_) {}
+    if (allowed) {
+      const url = `file:///${d.filename.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:')}`;
+      const text = await new Promise((resolve) => {
+        const x = new XMLHttpRequest();
+        x.open('GET', url);
+        x.onload = () => resolve(x.responseText || null);
+        x.onerror = () => resolve(null);
+        try { x.send(); } catch (_) { resolve(null); }
+      });
+      if (text) return { text, name: d.filename.split(/[\\/]/).pop() };
+    }
+    // … otherwise you pick it (the window opens in Downloads).
+    const fname = d.filename.split(/[\\/]/).pop();
+    E.toast(`Pick “${fname}” (in Downloads ▸ ${FOLDER}).`);
+    let file = null;
+    if (window.showOpenFilePicker) {
+      try {
+        const [h] = await window.showOpenFilePicker({ id: 'mygc-recover', startIn: 'downloads', multiple: false, types: [{ description: `${APP} backup (.json)`, accept: { 'application/json': ['.json'] } }] });
+        file = await h.getFile();
+      } catch (e) { if (e.name === 'AbortError') return null; }
+    }
+    if (!file) file = await E.pickImportFile();
+    return file ? { text: await file.text(), name: file.name } : null;
+  }
+  async function recover(d) {
+    const got = await readBackup(d);
+    if (!got) return false;
+    let data;
+    try { data = JSON.parse(got.text); } catch (_) { E.toast(`“${got.name}” isn't a valid backup file.`, true); return false; }
+    if (!E.isBackup(data)) { E.toast(`“${got.name}” isn't a ${APP} backup.`, true); return false; }
+    const nv = await E.restoreData(data);
+    E.toast(`Recovered ${nv} song${nv === 1 ? '' : 's'} from ${got.name}`);
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // File ▸ Recover… window
+  // ---------------------------------------------------------------------------
+  async function openRecover(intro = '') {
+    E.closeMenus();
+    await list();
+    let ov = document.getElementById('recoverWin');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'recoverWin'; ov.className = 'cl-overlay rb-overlay';
+      ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
+      ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); ov.hidden = true; } });
+      document.body.appendChild(ov);
+    }
+    const rows = backups.map((d, i) => `
+      <div class="rb-row">
+        <div class="rb-when"><b>${esc(when(d.endTime || d.startTime))}</b><span>${esc(d.filename.split(/[\\/]/).pop())} · ${size(d.fileSize || d.totalBytes || 0)}</span></div>
+        <button class="cl-btn ${i ? '' : 'primary'} rb-go" type="button" data-i="${i}">Recover</button>
+      </div>`).join('');
+    ov.innerHTML = `
+      <div class="cl-win rb-win" role="dialog" aria-modal="true" aria-label="Recover" tabindex="-1">
+        <div class="cl-head"><span class="cl-title">Recover</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="rb-body">
+          ${intro ? `<div class="rb-intro">${intro}</div>` : ''}
+          <div class="rb-note">Auto backups of all your songs, in Downloads ▸ ${esc(FOLDER)}. Recovering puts the backup's songs back; songs that aren't in it stay as they are.</div>
+          <div class="rb-list">${rows || '<div class="rb-empty">No auto backups yet. One is made a little while after you change your songs.</div>'}</div>
+          <label class="rb-auto"><input type="checkbox" ${on ? 'checked' : ''}> Back up automatically</label>
+          <div class="rb-acts">
+            <button class="cl-btn rb-now" type="button">Back Up Now</button>
+            <button class="cl-btn rb-show" type="button" ${backups.length ? '' : 'disabled'}>Show Folder</button>
+            <span class="rb-gap"></span>
+            <button class="cl-btn rb-close" type="button">Close</button>
+          </div>
+        </div>
+      </div>`;
+    ov.hidden = false;
+    const close = () => { ov.hidden = true; };
+    ov.querySelector('.cl-close').addEventListener('click', close);
+    ov.querySelector('.rb-close').addEventListener('click', close);
+    ov.querySelectorAll('.rb-go').forEach((b) => b.addEventListener('click', async () => {
+      const d = backups[+b.dataset.i];
+      if (d && await recover(d).catch((e) => { E.toast(`Recover failed: ${e.message}`, true); return false; })) close();
+    }));
+    ov.querySelector('.rb-auto input').addEventListener('change', (e) => setOn(e.target.checked));
+    ov.querySelector('.rb-now').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        const name = await run(true);
+        E.toast(name ? `Backed up to Downloads ▸ ${name.replace('/', ' ▸ ')}` : 'There are no songs to back up yet.');
+        if (name) openRecover(intro);
+      } catch (err) { E.toast(`Backup failed: ${err.message}`, true); }
+      e.target.disabled = false;
+    });
+    ov.querySelector('.rb-show').addEventListener('click', () => { if (backups[0]) chrome.downloads.show(backups[0].id); });
+    ov.querySelector('.rb-win').focus();
+  }
+  function setOn(v) {
+    on = v;
+    E.store.set({ autoBackup: on }).catch(() => {});
+    E.toast(on ? `Auto backup is on: Downloads ▸ ${FOLDER}` : 'Auto backup is off.');
+    if (on) schedule(5000);
+  }
+
+  // File menu: Recover… (when there's a backup) and Auto Backup, after Export.
+  const prev = E.builders.fileMenu;
+  E.builders.fileMenu = (menu) => {
+    prev(menu);
+    const exp = [...menu.children].find((el) => /^Export/.test(el.textContent.trim()));
+    const items = [];
+    if (backups.length) items.push(E.item({ html: `${ICON.recover}<span>Recover…</span>`, onPick: () => openRecover() }));
+    items.push(E.item({ html: `${ICON.auto}<span>Auto Backup</span>`, selected: on, onPick: () => { E.closeMenus(); setOn(!on); } }));
+    if (exp) exp.after(...items); else menu.prepend(...items);
+    list().catch(() => {});                          // fresh for next time
+  };
+
+  // On opening: when there are no songs here but an auto backup exists, offer it.
+  (async () => {
+    await list();
+    const data = await E.backupData({ flush: false });
+    if (backups.length && !songCount(data)) {
+      openRecover(`<b>You don't have any songs here yet</b>, but there's an auto backup from ${esc(when(backups[0].endTime || backups[0].startTime))}. Recover it?`);
+    } else if (on) schedule();                       // catch up on changes made before this opened
+  })().catch(() => {});
+
+  window.FretAutoBackup = { run, list, recover, open: openRecover, songCount };
+})();

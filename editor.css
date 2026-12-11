@@ -1501,6 +1501,109 @@ html.lyrics-only #editor .fn-chordline,
 html.lyrics-only #editor .fn-tab,
 html.lyrics-only #editor .fn-strum,
 html.lyrics-only #editor img.fn-img,
-html.lyrics-only #editor > p:has(> img.fn-img:only-child) { display: none !important; }
+html.lyrics-only #editor p:has(> img.fn-img:only-child) { display: none !important; }
 html.lyrics-only #editor .fn-lyric { margin-top: 0; }
-.tb-btn#lyricsOnlyBtn.lyr-on { background: var(--active); color: var(--focus); box-shadow: inset 0 0 0 1.5px var(--focus); }
+/* ===== Mic Tuner window ===== */
+.metro.tool-float.tool-mictuner { width: min(560px, calc(100vw - 12px)); gap: 10px; }
+.mic-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mic-dev { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 200px; min-width: 0; }
+.mic-dev svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.mic-dev select { flex: 1; min-width: 0; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--text); font: 12.5px system-ui, sans-serif; padding: 0 6px; }
+.mic-go { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-width: 92px; justify-content: center; }
+.mic-go svg { width: 11px; height: 11px; }
+.mic-go svg .fill { fill: currentColor; stroke: none; }
+.mic-go:not(.on) { color: #fff; background: linear-gradient(#3d8bfd, #2f74e0); border-color: #2a68cc; }
+.mic-go.on { color: #fff; background: #c2410c; border-color: #a3360a; }
+.mic-show { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+.mictuner[data-view="analog"] .mic-show, .mictuner[data-view="digital"] .mic-show { grid-template-columns: 1fr; }
+.mictuner[data-view="analog"] .mic-digital, .mictuner[data-view="digital"] .mic-analog { display: none; }
+.mic-analog, .mic-digital { border: 1px solid var(--border); border-radius: 12px; background: var(--chrome); padding: 8px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 150px; }
+.mic-analog svg { width: 100%; max-width: 260px; height: auto; }
+.mic-arc { fill: none; stroke: color-mix(in srgb, var(--text) 18%, transparent); stroke-width: 10; stroke-linecap: round; }
+.mic-zone { fill: none; stroke: #22a55b; stroke-width: 10; stroke-linecap: round; opacity: .35; }
+.mic-tick { stroke: var(--muted); stroke-width: 1.2; }
+.mic-tick.long { stroke-width: 2; stroke: var(--text); }
+.mic-tick.zero { stroke: #22a55b; stroke-width: 3; }
+.mic-lbl { font: 600 9px system-ui, sans-serif; fill: var(--muted); }
+.mic-needle { transform-origin: 100px 100px; transition: transform .12s ease-out; }
+.mic-needle line { stroke: var(--muted); stroke-width: 3; stroke-linecap: round; }
+.mic-needle circle { fill: var(--text); }
+.mictuner.hasnote .mic-needle line { stroke: #e5484d; }
+.mictuner.intune .mic-needle line { stroke: #22a55b; }
+.mic-anote { font: 800 22px system-ui, sans-serif; color: var(--text); margin-top: -6px; }
+.mic-big { display: flex; align-items: baseline; gap: 2px; line-height: 1; }
+.mic-note { font: 800 64px/1 'Roboto Mono', ui-monospace, monospace; color: var(--text); font-variant-numeric: tabular-nums; }
+.mic-oct { font: 700 22px 'Roboto Mono', ui-monospace, monospace; color: var(--muted); }
+.mic-cents { margin-top: 6px; font: 700 15px 'Roboto Mono', ui-monospace, monospace; color: var(--muted); text-align: center; }
+.mictuner.flat .mic-cents, .mictuner.sharp .mic-cents { color: #e5484d; }
+.mictuner.intune .mic-cents, .mictuner.intune .mic-note, .mictuner.intune .mic-anote { color: #22a55b; }
+.mic-hz { margin-top: 4px; font: 12px 'Roboto Mono', ui-monospace, monospace; color: var(--muted); }
+.mic-target { margin-top: 2px; font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.mic-strings { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mic-strs { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.mic-auto, .mic-str { height: 30px; min-width: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); color: var(--text); font: 700 12.5px system-ui, sans-serif; cursor: pointer; }
+.mic-auto.on, .mic-str.sel { border-color: var(--focus); color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.mic-str.hit { background: color-mix(in srgb, #e5484d 14%, var(--paper)); border-color: #e5484d; }
+.mic-str.ok { background: #22a55b; border-color: #22a55b; color: #fff; }
+.mic-tuning { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.mic-msg { font-size: 12px; color: var(--muted); min-height: 16px; }
+.mic-msg.bad { color: #e5484d; }
+/* four tools in each window's title row: icons with short labels */
+.tool-float .tool-nav .ed-nav-btn { padding: 0 6px 0 4px; }
+.mictuner .mic-lbl { stroke: none; }
+.mictuner .mic-go.on, .mictuner .mic-go.on:hover { color: #fff !important; background: #c2410c !important; border-color: #a3360a !important; }
+.mictuner .mic-go:not(.on), .mictuner .mic-go:not(.on):hover { color: #fff !important; background: linear-gradient(#3d8bfd, #2f74e0) !important; border-color: #2a68cc !important; }
+/* Edit menu check marks (Lyrics Only) */
+#editMenu .menu-item { position: relative; }
+#editMenu .menu-item.selected::after { content: '✓'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--focus); }
+/* Guess the Key */
+.kg-overlay .kg-win { width: min(420px, calc(100vw - 24px)); height: auto; }
+.kg-body { padding: 18px 20px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.kg-sure { font: 700 11px system-ui, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.kg-key { font: 800 34px system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--focus); line-height: 1.1; }
+.kg-capo, .kg-also { font-size: 13px; color: var(--text); }
+.kg-from { font-size: 12px; color: var(--muted); }
+.kg-acts { display: flex; gap: 8px; margin-top: 6px; }
+/* Mic Tuner, simpler: the letter and which way to turn */
+.mictuner .mic-digital { gap: 4px; }
+.mictuner .mic-note { font: 800 84px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); }
+.mictuner .mic-say { font: 700 17px system-ui, sans-serif; color: var(--muted); }
+.mictuner.flat .mic-say, .mictuner.sharp .mic-say { color: #e5484d; }
+.mictuner.intune .mic-say { color: #22a55b; }
+.mictuner .mic-anote { font-size: 24px; }
+/* Note Finder: Low / Mid / High */
+.kf-row .kf-oct input { width: 34px !important; }
+.kg-overlay { align-items: center; justify-content: center; }
+.kg-overlay .kg-win { height: auto !important; min-height: 0 !important; max-height: calc(100vh - 24px); flex: 0 0 auto !important; }
+/* Page breaks (Edit ▸ Insert Page Break): a dashed line here, a new page when printed */
+#editor hr.fn-pagebreak { border: 0; border-top: 2px dashed color-mix(in srgb, var(--focus) 55%, var(--border)); margin: 14px 0; height: 0; overflow: visible; position: relative; }
+#editor hr.fn-pagebreak::after { content: 'Page break'; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 8px; background: var(--paper); color: var(--focus); font: 700 10px system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; }
+@media print {
+  #editor hr.fn-pagebreak { break-after: page; page-break-after: always; border: 0; margin: 0; visibility: hidden; }
+  #editor > p, #editor > div { break-inside: avoid; }
+  #editor > .fn-keepsec { display: block; margin: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
+}
+/* Strum Editor: type the pattern */
+.sr-typed { display: flex; align-items: center; gap: 8px; }
+.sr-typed-lbl { font: 700 10.5px system-ui, sans-serif; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.sr-typed-in { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--paper); color: var(--text); font: 600 14px 'Roboto Mono', ui-monospace, monospace; letter-spacing: .5px; }
+.sr-typed-in:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 20%, transparent); }
+.sr-typed-msg { font-size: 11.5px; color: var(--muted); }
+.sr-typed-msg.bad { color: #e5484d; }
+/* File ▸ Recover (auto backups) */
+#fileMenu .menu-item.selected::after { content: '✓'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--focus); }
+.rb-overlay { align-items: center; justify-content: center; }
+.rb-overlay .rb-win { width: min(480px, calc(100vw - 24px)); height: auto !important; min-height: 0 !important; max-height: calc(100vh - 24px); flex: 0 0 auto !important; }
+.rb-body { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.rb-intro { font-size: 13.5px; line-height: 1.45; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--focus) 10%, transparent); color: var(--text); }
+.rb-note { font-size: 12px; line-height: 1.45; color: var(--muted); }
+.rb-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.rb-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.rb-row + .rb-row { border-top: 1px solid var(--border); }
+.rb-when { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rb-when b { font-size: 13px; font-weight: 600; color: var(--text); }
+.rb-when span { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-empty { padding: 14px 12px; font-size: 12.5px; color: var(--muted); text-align: center; }
+.rb-auto { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); cursor: pointer; }
+.rb-acts { display: flex; gap: 8px; align-items: center; }
+.rb-gap { flex: 1; }

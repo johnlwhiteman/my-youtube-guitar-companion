@@ -42,7 +42,7 @@ window.FretPDF = (() => {
   };
 
   const PT = 0.75; // CSS px → PDF points
-  const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'PRE', 'IMG']);
+  const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'PRE', 'IMG', 'HR']);
   const IMG_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
   let vfsPromise = null;
@@ -204,6 +204,11 @@ window.FretPDF = (() => {
   }
 
   function convertBlock(el, root) {
+    // Edit ▸ Insert Page Break
+    if (el.tagName === 'HR') {
+      if (el.classList.contains('fn-pagebreak')) return [{ text: '', pageBreak: 'after' }];
+      return [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 507, y2: 0, lineWidth: 0.6, lineColor: '#bbbbbb' }], margin: [0, 6, 0, 6] }];
+    }
     // Pictures My YouTube Guitar Companion put in the notes (scales): PNG/JPEG data only
     if (el.tagName === 'IMG') {
       const src = el.getAttribute('src') || '';
@@ -233,13 +238,37 @@ window.FretPDF = (() => {
     return [paragraph(runs, el)];
   }
 
+  // Keep each song section on one page (and always a chord line with its lyric): its
+  // paragraphs go in one unbreakable stack, so a section that would be split between
+  // two pages starts on the next page instead (unless it's longer than a page).
+  function convertKept(root, keep) {
+    const groups = window.FretSections.blocksToKeep(root, keep);
+    const groupOf = new Map();
+    groups.forEach((g, i) => g.forEach((b) => groupOf.set(b, i)));
+    const out = [];
+    let cur = -1, stack = null, lines = 0;
+    const flush = () => { if (stack) out.push(stack.length > 1 && lines <= 48 ? { stack, unbreakable: true } : { stack }); stack = null; cur = -1; lines = 0; };
+    for (const node of root.childNodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE) { if (node.nodeType === Node.TEXT_NODE && node.data.trim()) { flush(); const r = runFor(node, root); if (r) out.push(paragraph([r], root)); } continue; }
+      const g = groupOf.has(node) ? groupOf.get(node) : -1;
+      const parts = isBlock(node) ? convertBlock(node, root) : (() => { const r = []; collectInline(node, r, root); return r.length ? [paragraph(r, root)] : []; })();
+      if (g < 0) { flush(); out.push(...parts); continue; }
+      if (g !== cur) { flush(); stack = []; cur = g; }
+      stack.push(...parts);
+      lines += Math.max(1, node.querySelectorAll('img').length ? 6 : 1);
+    }
+    flush();
+    return out;
+  }
+
   function pageSize() {
     const lang = (navigator.language || 'en-US').toLowerCase();
     return /^(en-us|en-ca|es-mx|fr-ca|es-us)$/.test(lang) || /-(us|ca|mx|ph|cl|co|ve)$/.test(lang) ? 'LETTER' : 'A4';
   }
 
   /** Build a PDF Blob from an element styled like the editor. */
-  async function build(root, { title = 'My YouTube Guitar Companion' } = {}) {
+  async function build(root, { title = 'My YouTube Guitar Companion', keep } = {}) {
+    if (keep === undefined) keep = window.FretPages ? window.FretPages.keep() : true;
     const [, vfs] = await Promise.all([loadLibrary(), loadFonts()]);
     setupLibrary(vfs);
     // Read styles in light colours and at 100% zoom, whatever is on screen.
@@ -250,7 +279,7 @@ window.FretPDF = (() => {
     root.style.zoom = '1';
     let content;
     try {
-      content = convertChildren(root, root);
+      content = window.FretSections ? convertKept(root, keep) : convertChildren(root, root);
     } finally {
       html.dataset.theme = prevTheme;
       root.style.zoom = prevZoom;

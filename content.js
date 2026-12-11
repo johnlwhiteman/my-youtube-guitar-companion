@@ -52,6 +52,28 @@
     if (id !== loopVideoId) { loopVideoId = id; loop.reset(); }
   }, 1000);
 
+  // ----- A saved video opened from the Videos list: don't start it by itself -----
+  // YouTube starts a video as soon as it loads (and sometimes again a moment
+  // later), so for a few seconds every start is undone, until you click or press
+  // a key on the page, or use the companion.
+  let holding = false, holdUntil = 0, holdTimer = 0;
+  function endHold() { holding = false; clearInterval(holdTimer); }
+  (() => {
+    let want = null;
+    try { want = sessionStorage.getItem('mygc-hold'); sessionStorage.removeItem('mygc-hold'); } catch (_) {}
+    if (!want || want !== currentVideoId()) return;
+    holding = true; holdUntil = Date.now() + 8000;
+    const stopIt = (v) => { if (holding && v && !v.paused) { v.pause(); try { v.currentTime = 0; } catch (_) {} } };
+    const bound = new WeakSet();
+    holdTimer = setInterval(() => {
+      if (!holding || Date.now() > holdUntil) { endHold(); return; }
+      const v = document.querySelector('video');
+      if (v && !bound.has(v)) { bound.add(v); v.addEventListener('playing', () => stopIt(v)); }
+      stopIt(v);
+    }, 100);
+    ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, (e) => { if (e.isTrusted) endHold(); }, { capture: true, once: true }));
+  })();
+
   // ----- When My YouTube Guitar Companion is removed, disabled or updated -----------------------
   // Chrome doesn't take out what an extension already put into an open page,
   // so this copy cleans up after itself: panel, page width, speed lock, speed.
@@ -142,7 +164,7 @@
     handle.title = 'Drag to resize';
     frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('editor.html?mode=docked');
-    frame.allow = 'clipboard-read; clipboard-write; autoplay';   // autoplay: the metronome's sound
+    frame.allow = 'clipboard-read; clipboard-write; autoplay; microphone';   // autoplay: the metronome's sound; microphone: the Mic Tuner
     host.append(handle, frame);
     document.documentElement.appendChild(host);
     document.documentElement.classList.add(ROOT_CLASS);
@@ -393,6 +415,7 @@
     }
 
     function command(cmd) {
+      if (cmd.type === 'play' || cmd.type === 'seek') endHold();   // you pressed Play (or moved): no more holding
       const v = bindVideo();
       switch (cmd.type) {
         case 'hello':
@@ -455,8 +478,11 @@
         case 'reset':
           reset();
           break;
-        case 'goto':                    // open a saved video (Videos list)
-          if (/^[\w-]{6,20}$/.test(cmd.id || '')) location.assign(`https://www.youtube.com/watch?v=${cmd.id}`);
+        case 'goto':                    // open a saved video (Videos list), paused: it waits for you
+          if (/^[\w-]{6,20}$/.test(cmd.id || '')) {
+            try { sessionStorage.setItem('mygc-hold', cmd.id); } catch (_) {}
+            location.assign(`https://www.youtube.com/watch?v=${cmd.id}`);
+          }
           break;
       }
     }

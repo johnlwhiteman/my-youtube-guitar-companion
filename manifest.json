@@ -8,6 +8,7 @@
     "storage",
     "scripting",
     "downloads",
+    "downloads.ui",
     "contextMenus"
   ],
   "host_permissions": [

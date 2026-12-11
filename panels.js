@@ -2,7 +2,7 @@
  *
  * Loops and the Editor are always on the page; the arrow on their title rows
  * (or the title) shows or hides their controls. The Metronome, the Tuner and
- * the Key Finder each open in their own small window (Tools menu, or their
+ * the Note Finder each open in their own small window (Tools menu, or their
  * buttons), which you can move by its title row and close with ×. Closing one
  * stops its sound. Where each window was is remembered.
  */
@@ -31,12 +31,14 @@
     metro: '<svg viewBox="0 0 24 24"><path d="M9 3h6l3.5 18h-13z"/><path d="M12 15l5-9" /><path d="M7 15h10"/></svg>',
     tuner: '<svg viewBox="0 0 24 24"><path d="M9 2v8a3 3 0 0 0 6 0V2"/><path d="M12 13v9"/></svg>',
     keyfinder: '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 5v8M12 5v8M16 5v8"/><path d="M8 13v6M12 13v6M16 13v6" stroke-width="1.2"/></svg>',
+    mictuner: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
     loops: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
   };
   const WINS = [
     { key: 'metro', label: 'Metronome', el: () => $('metro'), open: () => window.FretMetronome && window.FretMetronome.setOpen(true), stop: () => window.FretMetronome && window.FretMetronome.setOn(false) },
     { key: 'tuner', label: 'Tuner', el: () => $('tuner'), open: () => window.FretTuner && window.FretTuner.setOpen(true), stop: () => window.FretTuner && window.FretTuner.stop() },
-    { key: 'keyfinder', label: 'Key Finder', el: () => $('keyfinder'), open: () => window.FretTuner && window.FretTuner.keyFinder.setOpen(true), stop: () => window.FretTuner && window.FretTuner.keyFinder.stop() },
+    { key: 'mictuner', label: 'Mic Tuner', el: () => $('mictuner'), open: () => window.FretMicTuner && window.FretMicTuner.open(), stop: () => window.FretMicTuner && window.FretMicTuner.stop() },
+    { key: 'keyfinder', label: 'Note Finder', el: () => $('keyfinder'), open: () => window.FretTuner && window.FretTuner.keyFinder.setOpen(true), stop: () => window.FretTuner && window.FretTuner.keyFinder.stop() },
   ];
   let pos = {};          // key → { x, y }
   let top = 70;          // the window clicked last is on top
@@ -90,7 +92,7 @@
     x.setAttribute('aria-label', `Close ${w.label}`);
     x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     x.addEventListener('click', (e) => { e.stopPropagation(); hide(w.key); });
-    // Metronome · Tuner · Key Finder: jump to another tool, in the same place (like the editors)
+    // Metronome · Tuner · Note Finder: jump to another tool, in the same place (like the editors)
     const nav = document.createElement('span');
     nav.className = 'ed-nav tool-nav';
     nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Other tools');
@@ -127,7 +129,7 @@
   WINS.forEach(setup);
   window.addEventListener('resize', () => WINS.forEach((w) => { const el = w.el(); if (el && !el.hidden) place(w, el); }));
 
-  // Tools ▸ Loops (opens its controls), Metronome, and (from tuner.js) Tuner, Key Finder
+  // Tools ▸ Loops (opens its controls), Metronome, and (from tuner.js) Tuner, Note Finder
   const prev = E.builders.toolsMenu;
   E.builders.toolsMenu = (menu) => {
     if (prev) prev(menu);
