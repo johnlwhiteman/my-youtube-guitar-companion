@@ -960,7 +960,9 @@
 
   let leaveHook = null;          // set by loops.js: saves (or lets go of) a video when you leave it
   let loadChain = Promise.resolve();
+  let wantedVideo;                     // the video asked for last (it may still be loading)
   function loadVideo(videoId, titleHint) {
+    wantedVideo = videoId || null;
     loadChain = loadChain.then(() => loadVideoNow(videoId, titleHint)).catch((e) => console.error(e));
     return loadChain;
   }
@@ -993,7 +995,7 @@
       const h1 = document.createElement('h1');
       h1.textContent = title;
       editor.textContent = '';
-      editor.append(h1, emptyLine(), emptyLine());       // (Edit ▸ Insert Song Details adds the details line)
+      editor.append(h1, emptyLine(), emptyLine());       // (Edit ▸ Insert ▸ Song Details adds the details line)
       caretTarget = editor.lastChild;
       currentTitle = title;
       isNew = true;
@@ -1108,8 +1110,7 @@
     closeMenus();
     const data = await backupData();
     const json = JSON.stringify(data, null, 2);
-    const nv = Object.keys(data.videos).length;
-    const done = (name) => toast(`Saved ${nv} song${nv === 1 ? '' : 's'} to ${name}`);
+    const done = () => {};                     // (no message, and no download bubble)
     try {
       // Save: the same file again (Chrome may ask once to let the companion write to it)
       if (!as && window.showSaveFilePicker) {
@@ -1132,8 +1133,16 @@
         if (h) { await writeTo(h, json); await handleSet(h); rememberName(h.name); done(h.name); return; }
       }
       const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const id = await chrome.downloads.download({ url, filename: saveName || DEFAULT_NAME, saveAs: true, conflictAction: 'overwrite' });
+      const ui = (on) => (chrome.downloads.setUiOptions ? chrome.downloads.setUiOptions({ enabled: on }).catch(() => {}) : Promise.resolve());
+      await ui(false);                         // no "file downloaded" bubble afterwards
+      let id;
+      try { id = await chrome.downloads.download({ url, filename: saveName || DEFAULT_NAME, saveAs: true, conflictAction: 'overwrite' }); }
+      catch (e) { ui(true); throw e; }
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const back = () => { chrome.downloads.onChanged.removeListener(watch); ui(true); };
+      const watch = (c) => { if (c.id === id && c.state && c.state.current !== 'in_progress') setTimeout(back, 1500); };
+      chrome.downloads.onChanged.addListener(watch);
+      setTimeout(back, 120000);
       const [d] = await chrome.downloads.search({ id }).catch(() => []);
       const name = d && d.filename ? d.filename.split(/[\\/]/).pop() : (saveName || DEFAULT_NAME);
       rememberName(name); done(name);
@@ -1302,10 +1311,12 @@
     }
     await store.set(items);
 
-    // Reload what's on screen from the opened file.
-    const showing = currentVideo;
+    // Reload what's on screen from the opened file: the video being shown, or the one still
+    // loading (on start-up the backup can be read in while the playing video is loading).
+    await loadChain;
+    const showing = wantedVideo !== undefined ? wantedVideo : (currentVideo === GENERAL ? null : currentVideo);
     currentVideo = null;
-    await loadVideo(showing === GENERAL ? null : showing);
+    await loadVideo(showing);
     window.dispatchEvent(new Event('mygc:data-changed'));
     return nv;
   }

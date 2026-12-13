@@ -375,6 +375,16 @@ async function initAllTabs() {
   for (const tab of tabs) updateAction(tab.id, tab.url);
 }
 chrome.runtime.onInstalled.addListener(initAllTabs);
+// Installed or updated: YouTube tabs that were already open get the companion straight away
+// (otherwise it only arrives when the tab is reloaded).
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: ['https://www.youtube.com/*', 'https://m.youtube.com/*'] }).catch(() => []);
+  for (const t of tabs) {
+    if (t.discarded) continue;
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['page-bridge.js'], world: 'MAIN' }).catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] }).catch(() => {});
+  }
+});
 chrome.runtime.onInstalled.addListener(() => setInsertMenu([], []));
 chrome.runtime.onStartup.addListener(() => setInsertMenu([], []));
 chrome.runtime.onStartup.addListener(initAllTabs);

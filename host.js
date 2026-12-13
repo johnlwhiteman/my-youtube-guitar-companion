@@ -54,7 +54,7 @@
       const frame = document.createElement('iframe');
       frame.src = chrome.runtime.getURL('editor.html');
       frame.title = 'My YouTube Guitar Companion';
-      frame.allow = 'clipboard-read; clipboard-write; fullscreen';
+      frame.allow = 'clipboard-read; clipboard-write; fullscreen; autoplay; microphone';
       html.removeAttribute('style');
       Object.assign(html.style, { margin: '0', height: '100%', overflow: 'hidden', background: bg });
       Object.assign(body.style, { margin: '0', height: '100%', overflow: 'hidden' });

@@ -55,7 +55,7 @@
     const rho = Math.min(0.99995, Math.pow(10, -3 / (freq * ring)));
     // Excitation: noise, softened for a dull string, minus a delayed copy (where it's plucked).
     const ex = new Float64Array(N);
-    let seed = 12345, lp = 0;
+    let seed = voice.seed || 12345, lp = 0;          // (a different seed: a slightly different pluck)
     const soft = 1 - 0.85 * (1 - voice.bright);
     for (let i = 0; i < N; i++) {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -89,6 +89,7 @@
   function audio() {
     if (!ctx) {
       ctx = new AudioContext();
+      if (window.FretAudioOut) window.FretAudioOut.use(ctx);          // File ▸ Settings ▸ Speakers
       master = ctx.createGain();
       master.gain.value = prefs.volume;
       master.connect(ctx.destination);
@@ -101,7 +102,7 @@
   let sleepT = 0;
   function armSleep() {
     clearTimeout(sleepT);
-    sleepT = setTimeout(() => { if (!ctx) return; if ((looping || current >= 0 || kOn || kAuto !== 'off')) armSleep(); else ctx.suspend().catch(() => {}); }, 20000);
+    sleepT = setTimeout(() => { if (!ctx) return; if (looping || current >= 0) armSleep(); else ctx.suspend().catch(() => {}); }, 20000);
   }
   // Plucked-string sounds, the most recent few kept (each is a few seconds of audio)
   const cache = new Map();
@@ -112,7 +113,9 @@
     if (cache.has(key)) { const b = cache.get(key); cache.delete(key); cache.set(key, b); return b; }   // most recent last
     {
       if (cache.size >= 16) cache.delete(cache.keys().next().value);
-      const data = pluck(ctx.sampleRate, freqOf(m), secs, voice);
+      // the same plucked-string sound as the strums (guitar, ukulele, bass bodies), when it's there
+      const S = window.FretStrums;
+      const data = S && S.synth ? S.synth(ctx.sampleRate, freqOf(m), inst, 777) : pluck(ctx.sampleRate, freqOf(m), secs, voice);
       const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
       buf.copyToChannel(data, 0);
       cache.set(key, buf);
@@ -198,6 +201,7 @@
     <div class="mt-row tn-rows">
       <div class="tn-strings" role="group" aria-label="Strings"></div>
       <div class="tn-capo-note" hidden></div>
+      <div class="tn-where" hidden></div>
       <div class="tn-bar">
         <div class="tn-seg" role="radiogroup" aria-label="Sound">
           <button data-sound="string" role="radio" title="Sounds like the string, plucked (T)">String</button>
@@ -267,8 +271,22 @@
     note.textContent = capo ? `Capo ${capo}: each string sounds ${capo} fret${capo === 1 ? '' : 's'} higher than open.` : '';
     mark();
   }
+  // Every place on the neck that sounds the same note (the same frequency) as the string playing
+  const OCT = (m) => nameOf(m);
+  function where() {
+    const box = $o('.tn-where');
+    const t = C.getTuning(), capo = C.getCapo(), n = t.length;
+    if (current < 0 || current >= n) { box.hidden = true; if (board) board.dots([]); return; }
+    const m = t[current] + capo;
+    const list = window.FretBoard.positions(m, t, capo, board ? board.frets : 12);
+    if (board) board.dots(list.map((d) => ({ ...d, main: d.s === current && d.f === capo, state: 'ok' })));
+    box.hidden = false;
+    box.textContent = '';
+    box.append(h('b', null, `${OCT(m)} · ${freqOf(m).toFixed(2)} Hz`), document.createTextNode(` · the same note: ${list.map((d) => `string ${stringNo(d.s, n)} ${d.f === 0 ? 'open' : `fret ${d.f}`}`).join(', ')}`));
+  }
   function mark() {
     stringsEl.classList.toggle('sustain', isTone());
+    where();
     if (board) {
       if (current < 0) { if (rung >= 0) board.still(); rung = -1; }
       else if (!(isTone() && rung === current && board.ringing(current))) {   // a new string, or plucked again
@@ -509,7 +527,7 @@
   const prev = E.builders.toolsMenu;
   E.builders.toolsMenu = (menu) => {
     if (prev) prev(menu);
-    const tab = [...menu.children].findIndex((x) => /Tab Editor/.test(x.textContent));
+    const tab = [...menu.children].findIndex((x) => /Tabs Editor/.test(x.textContent));
     const it = E.item({ html: `${FORK}<span>Tuner</span>`, onPick: open });
     if (tab >= 0 && menu.children[tab + 1]) menu.insertBefore(it, menu.children[tab + 1]); else menu.append(it);
   };

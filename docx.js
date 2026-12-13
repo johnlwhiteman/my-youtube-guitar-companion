@@ -104,14 +104,13 @@
     await walk(block, base);
     return out.join('');
   }
-  async function documentXml(media) {
+  async function documentXml(media, root = editor) {
     const body = [];
-    const hideDetails = document.documentElement.classList.contains('hide-details');
-    const blocks = [...editor.children].filter((b) => !(hideDetails && b.classList.contains('fn-details')));
+    const blocks = [...root.children];
     // keep each part (a section, or a verse) on one page: "keep with next" on all but its last line
     const keepNext = new Set();
     const P = window.FretPages;
-    if (window.FretSections) window.FretSections.blocksToKeep(editor, P ? P.keep() : true).forEach((g) => g.slice(0, -1).forEach((b) => keepNext.add(b)));
+    if (window.FretSections && root === editor) window.FretSections.blocksToKeep(editor, P ? P.keep() : true).forEach((g) => g.slice(0, -1).forEach((b) => keepNext.add(b)));
     for (const b of blocks) {
       const cl = b.classList;
       const tag = b.tagName;
@@ -137,9 +136,9 @@
       + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
       + `<w:body>${body.join('')}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   }
-  async function build() {
+  async function build(root = editor, title = null) {
     const media = [];
-    const doc = await documentXml(media);
+    const doc = await documentXml(media, root);
     const enc = new TextEncoder();
     const exts = [...new Set(media.map((m) => m.ext))];
     const files = [
@@ -147,7 +146,7 @@
         + exts.map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('')
         + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
       { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' },
-      { name: 'docProps/core.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${x(E.getTitle() || 'Notes')}</dc:title><dc:creator>My YouTube Guitar Companion</dc:creator></cp:coreProperties>` },
+      { name: 'docProps/core.xml', text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${x(title || E.getTitle() || 'Notes')}</dc:title><dc:creator>My YouTube Guitar Companion</dc:creator></cp:coreProperties>` },
       { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         + media.map((m) => `<Relationship Id="${m.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name.split('/').pop()}"/>`).join('') + '</Relationships>' },
       { name: 'word/document.xml', text: doc },
@@ -157,8 +156,10 @@
   }
 
   const safeName = (s) => (String(s || 'Notes').replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Notes');
-  async function save() {
-    const name = `${safeName(E.getTitle())}.docx`;
+  /** Save the notes (or another element's paragraphs, e.g. the Notebook) as a Word document. */
+  async function save(root = editor, title = null) {
+    if (!(root instanceof Element)) root = editor;
+    const name = `${safeName(title || E.getTitle())}.docx`;
     let handle = null;
     if (window.showSaveFilePicker) {
       try {
@@ -167,7 +168,7 @@
     }
     E.toast('Creating the Word document…');
     try {
-      const blob = await build();
+      const blob = await build(root, title);
       if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); E.toast(`Saved ${handle.name}`); }
       else {
         const url = URL.createObjectURL(blob);

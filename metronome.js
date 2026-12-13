@@ -34,6 +34,7 @@
   function audio() {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'interactive' });
+      if (window.FretAudioOut) window.FretAudioOut.use(ctx);          // File ▸ Settings ▸ Speakers
       master = ctx.createGain();
       master.gain.value = prefs.volume;
       master.connect(ctx.destination);

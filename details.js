@@ -1,11 +1,10 @@
-/* My YouTube Guitar Companion · the song details line (Edit ▸ Insert Song Details)
+/* My YouTube Guitar Companion · the song details line (Edit ▸ Insert ▸ Song Details)
  *
  *   Guitar, Standard (E A D G B E), Capo None, 4/4, Key G
  *
- * The key is Guess the Key's (from the chords), once there are chords. View ▸ Song Details
- * shows or hides the line (hidden, not deleted: printing and PDF / Word follow).
+ * The key is Guess the Key's (from the chords), once there are chords.
  *
- * Edit ▸ Insert Song Details puts it under the song's title. It follows the
+ * Edit ▸ Insert ▸ Song Details puts it under the song's title. It follows the
  * Instrument, Tuning and Capo picked for the song (on the row above the editor
  * buttons) for as long as it still reads like this; change the words yourself
  * and it's left alone.
@@ -67,15 +66,12 @@
   let kt = 0;
   editor.addEventListener('input', () => { clearTimeout(kt); kt = setTimeout(update, 1500); });
 
-  // View ▸ Song Details: show or hide the line (all songs)
-  let show = true;
-  const apply = () => document.documentElement.classList.toggle('hide-details', !show);
-  E.store.get('showDetails').then((r) => { show = !(r && r.showDetails === false); apply(); }).catch(() => {});
-  // Edit ▸ Insert Song Details: the line under the title (there once a song is open, and only once)
+  // Edit ▸ Insert ▸ Song Details: the line under the title (there once a song is open, and only once)
+  document.documentElement.classList.remove('hide-details');
   function insert() {
     E.closeMenus();
-    if (!E.getVideo()) { E.toast('Open a video first: the details belong to a song.', true); return; }
-    if (line()) { line().scrollIntoView({ block: 'nearest' }); E.toast('The song details are already there, under the title.'); return; }
+    // already there: bring it up to date (instrument, tuning, capo, time, key) and show it
+    if (line()) { const p0 = line(); const want = text(); if (p0.textContent !== want) E.asOneStep(() => { p0.textContent = want; }); p0.scrollIntoView({ block: 'nearest' }); E.toast('Song details updated'); return; }
     const p = document.createElement('p');
     p.className = 'fn-details';
     p.textContent = text();
@@ -84,26 +80,9 @@
       if (h1 && h1.tagName === 'H1') h1.after(p); else editor.prepend(p);
     });
     if (C.classify) C.classify();
-    if (!show) { show = true; apply(); E.store.set({ showDetails: true }).catch(() => {}); }
     p.scrollIntoView({ block: 'nearest' });
   }
   const ICON = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h10"/><circle cx="18" cy="15" r="3"/><path d="M4 14h8M4 18h8"/></svg>';
-  const prevEdit = E.builders.editMenu;
-  E.builders.editMenu = (menu) => {
-    if (prevEdit) prevEdit(menu);
-    const song = !!E.getVideo(), there = !!line();
-    const it = E.item({ html: `${ICON}<span>Insert Song Details</span>`, disabled: !song || there, hint: !song ? 'Open a video first' : there ? 'Already there' : '', onPick: insert });
-    const after = [...menu.children].find((x) => /Insert Verse/.test(x.textContent)) || [...menu.children].find((x) => /Insert Section/.test(x.textContent));
-    if (after) after.after(it); else menu.appendChild(it);
-  };
-  if (E.addViewToggle) E.addViewToggle({
-    label: 'Song Details', order: 4,
-    enabled: () => !!E.getVideo(), offHint: 'No song open',
-    icon: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h10"/><circle cx="18" cy="15" r="3"/><path d="M4 14h8M4 18h8"/></svg>',
-    get: () => show,
-    set: (v) => { show = !!v; apply(); E.store.set({ showDetails: show }).catch(() => {}); E.closeMenus(); },
-  });
-  E.onVideo(soon);
 
-  window.FretSongDetails = { text, update, insert };
+  window.FretSongDetails = { text, update, insert, has: () => !!line(), ICON };
 })();

@@ -61,9 +61,9 @@
   const overlay = h('div', 'cl-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Chord Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Chords Editor">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Chord Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Chords Editor</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -71,7 +71,7 @@
         <div class="cl-left">
           <input class="cl-search" type="search" placeholder="Find A Chord" aria-label="Find A Chord" maxlength="20" spellcheck="false">
           <div class="cl-filters" role="radiogroup">
-            <button data-f="all" class="on">All</button><button data-f="lib">Library</button><button data-f="mine">Mine</button>
+            <button data-f="all" class="on">All</button><button data-f="triads" title="Only the three-note chords: major, minor, diminished, augmented, sus2, sus4">Triads</button><button data-f="lib">Library</button><button data-f="mine">Mine</button>
           </div>
           <div class="cl-results"></div>
         </div>
@@ -85,12 +85,14 @@
   const $o = (sel) => overlay.querySelector(sel);
   const search = $o('.cl-search'), results = $o('.cl-results'), setup = $o('.cl-setup'), detail = $o('.cl-detail');
 
-  let filter = 'all', root = 'A', selected = 'Am7';
+  let filter = 'all', root = 'A', selected = 'Am7', triadView = false;
+  // Triads: three-note chords (the Triads group, plus sus2 and sus4)
+  const isTriadType = (t) => !!t && t.iv.length === 3;
 
   // Where the cursor was in the notes when the window opened (chord names go there).
   const editorEl = document.getElementById('editor');
   let caret = null, inserted = new Set(), once = false;
-  // open({ once: true }): Edit ▸ Insert Chord — the window closes after you pick a chord
+  // open({ once: true }): Edit ▸ Insert ▸ Chord — the window closes after you pick a chord
   function open(opts) {
     once = !!(opts && opts.once === true);
     E.closeMenus();
@@ -139,14 +141,16 @@
         let last = '';
         for (const t of TYPES) {
           if (rest != null && rest && !t.s.toLowerCase().includes(rest) && !t.name.toLowerCase().startsWith(rest)) continue;
-          if (t.group !== last) { group(t.group); last = t.group; }
+          if (filter === 'triads' && !isTriadType(t)) continue;
+          const g = filter === 'triads' ? 'Triads' : t.group;
+          if (g !== last) { group(g); last = g; }
           results.appendChild(item(r + t.s, t.name));
           any = true;
         }
       }
     }
     // Mine: your custom chords
-    if (filter !== 'lib') {
+    if (filter === 'all' || filter === 'mine') {
       const ql = q.toLowerCase();
       const mine = [...new Set(C.customs().map((c) => c.name))].filter((n) => !q || n.toLowerCase().includes(ql));
       if (mine.length) { group('Mine'); mine.forEach((n) => { const b = item(n, 'Custom chord'); b.classList.add('custom'); results.appendChild(b); }); any = true; }
@@ -171,6 +175,12 @@
     filter = b.dataset.f;
     $o('.cl-filters').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     renderResults();
+    // Triads: show a triad, in the Triads view
+    if (filter === 'triads') {
+      const t = typeOf(selected);
+      if (!isTriadType(t)) showChord(root + (t && t.iv[1] === 3 ? 'm' : '')); else showChord(selected);
+      if (!triadView) { triadView = true; renderSetup(); showChord(selected); }
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -199,19 +209,41 @@
     });
     const seg = h('div', 'cl-seg');
     [['diagrams', 'Diagrams'], ['tab', 'Tabs']].forEach(([v, label]) => {
-      const b = h('button', C.getView() === v ? 'on' : '', label);
+      const b = h('button', !triadView && C.getView() === v ? 'on' : '', label);
       b.disabled = !!ed;                             // not while editing a chord
-      b.addEventListener('click', () => C.setView(v));
+      b.addEventListener('click', () => { const was = triadView; triadView = false; C.setView(v); if (was) { renderSetup(); showChord(selected); } });
       seg.appendChild(b);
     });
+    const tb = h('button', triadView ? 'on' : '', 'Triads');
+    tb.title = 'Triads: the chord as three notes on three strings next to each other, up the neck (root position and both inversions)';
+    tb.disabled = !!ed;
+    tb.addEventListener('click', () => { triadView = true; renderSetup(); showChord(selected); });
+    seg.appendChild(tb);
     const nb = h('button', 'cl-btn small primary cl-newchord', '+ New Chord');
     nb.type = 'button';
     nb.title = 'Create A New Chord: place the notes and it names the chord for you (handy to find out what you are playing)';
     nb.addEventListener('click', () => openEditor('', null, true));
-    row.append(lbl, rootSel, seg, h('span', 'cl-grow'), nb);
+    // + New Chord, and under it Insert Into Editor (the chord shown, at your cursor in the notes)
+    const ib = h('button', 'cl-btn small cl-insed');
+    ib.type = 'button';
+    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
+    const can = !ed && !!selected && (C.voicings(selected) || []).length > 0;
+    ib.disabled = !can;
+    ib.title = can ? `Put ${pretty(selected)} in your notes, where your cursor was` : 'Pick a chord first';
+    ib.addEventListener('click', () => {
+      editorEl.focus({ preventScroll: true });
+      const r = caret && editorEl.contains(caret.commonAncestorContainer) ? caret : E.caretRange();
+      const sel = getSelection(); sel.removeAllRanges(); if (r) sel.addRange(r);
+      document.execCommand('insertText', false, `${selected} `);
+      caret = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      E.toast(`${pretty(selected)} inserted`);
+      if (once) close();
+    });
+    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
+    row.append(lbl, rootSel, seg, h('span', 'cl-grow'), grp);
     setup.appendChild(row);
   }
-  // Tuning list for the current instrument (also used by the Scale Editor)
+  // Tuning list for the current instrument (also used by the Scales Editor)
   function tuningSelect() {
     const kind = (C.INSTRUMENTS.find((x) => x.id === C.getInstrument()) || C.INSTRUMENTS[0]).kind;
     const tsel = h('select', 'cl-select cl-tuning');
@@ -232,7 +264,7 @@
     tsel.addEventListener('change', () => { if (tsel.value !== 'own') C.setTuning(tsel.value.split(',').map(Number)); });
     return tsel;
   }
-  // Instrument · Tuning · Capo in the title bar of the Chords, Scales and Tab Editors
+  // Instrument · Tuning · Capo in the title bar of the Chords, Scales and Tabs Editors
   function fillHead(ov) {
     const box = ov && ov.querySelector('.cl-headctl');
     if (!box) return;
@@ -288,10 +320,12 @@
     const suffix = m ? name.slice(m[0].length).replace(/\/.*$/, '') : '';
     const type = TYPES.find((t) => t.s === suffix) || (ch ? TYPES.find((t) => t.s === ch.type) : null);
     if (m && ROOTS.includes(m[0]) && m[0] !== root) { root = m[0]; renderSetup(); renderResults(); }
+    else if (!ed) renderSetup();                     // (Insert Into Editor follows the chord shown)
     const head = h('div', 'cl-chordhead');
     const isMine = !ch && C.customs().some((c) => c.name === name);
     head.append(h('span', 'cl-chordname' + (isMine ? ' custom' : ''), pretty(name) + (type && m ? ` · ${pretty(m[0])} ${type.name.charAt(0).toLowerCase() + type.name.slice(1)}` : isMine ? ' · custom chord' : '')));
     detail.appendChild(head);
+    if (triadView) { showTriads(name, type, m, ch); return; }
     const list = C.voicings(name);
     if (!list.length) { detail.appendChild(h('p', 'cl-none', 'No playable shapes in this tuning.')); return; }
     const chosen = C.defaultIdx(name);
@@ -320,6 +354,81 @@
     });
     detail.appendChild(grid);
   }
+  const typeOf = (name) => {
+    const m = /^([A-G])(#|b)?/.exec(name || '');
+    if (!m) return null;
+    const suffix = name.slice(m[0].length).replace(/\/.*$/, '');
+    return TYPES.find((t) => t.s === suffix) || null;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Triads view: the chord's three notes on each set of three strings next to
+  // each other, in root position and both inversions, from low on the neck up.
+  // ---------------------------------------------------------------------------
+  const INV = ['Root Position', '1st Inversion', '2nd Inversion'];
+  const ROLE = ['R', '3', '5'];
+  function triadShapes(rootPc, iv) {
+    const T = C.getTuning(), n = T.length, out = [];
+    const pcs = iv.map((x) => (rootPc + x) % 12);
+    for (let lo = 0; lo + 2 < n; lo++) {
+      for (let inv = 0; inv < 3; inv++) {
+        const order = [0, 1, 2].map((k) => pcs[(k + inv) % 3]);          // low → high string
+        const found = [];
+        const cands = (k) => { const b = ((order[k] - T[lo + k]) % 12 + 12) % 12; return [b, b + 12].filter((x) => x <= 15); };
+        for (const a of cands(0)) for (const b of cands(1)) for (const c of cands(2)) {
+          const fr = [a, b, c];
+          if (a > 12) continue;
+          const pressed = fr.filter((x) => x > 0);
+          if (pressed.length && Math.max(...pressed) - Math.min(...pressed) > 4) continue;    // one hand position
+          if (fr.includes(0) && pressed.length && Math.max(...pressed) > 4) continue;       // open strings only near the nut
+          if (found.some((g) => g.join() === fr.join())) continue;
+          found.push(fr);
+        }
+        for (const fr of found) {
+          const frets = new Array(n).fill(-1);
+          fr.forEach((x, k) => { frets[lo + k] = x; });
+          const lowF = Math.min(...fr.filter((x) => x > 0).concat([99]));
+          const fingers = frets.map((x) => (x > 0 ? Math.min(4, x - lowF + 1) : 0));
+          out.push({ frets, fingers, root: rootPc, inv, set: lo, at: Math.min(...fr) });
+        }
+      }
+    }
+    return out;
+  }
+  const stringSetName = (lo, n) => `Strings ${n - lo}–${n - lo - 2}`;   // 6 = the thickest
+  function showTriads(name, type, m, ch) {
+    if (!m || !type || type.iv.length !== 3) {
+      detail.appendChild(h('p', 'cl-none', 'Triads are three-note chords (major, minor, diminished, augmented, sus2, sus4). Pick one on the left, or use the Triads filter.'));
+      return;
+    }
+    const rootPc = ch ? ch.root : ROOTS.indexOf(m[0]);
+    const all = triadShapes(rootPc, type.iv);
+    if (!all.length) { detail.appendChild(h('p', 'cl-none', 'No triad shapes in this tuning.')); return; }
+    const n = C.getTuning().length;
+    const roles = type.iv[1] === 2 ? ['R', '2', '5'] : type.iv[1] === 5 ? ['R', '4', '5'] : ROLE;
+    detail.appendChild(h('div', 'cl-sub', `Notes low to high · Root Position ${roles.join(' ')} · 1st Inversion ${[roles[1], roles[2], roles[0]].join(' ')} · 2nd Inversion ${[roles[2], roles[0], roles[1]].join(' ')}`));
+    const sets = [...new Set(all.map((v) => v.set))].sort((a, b) => a - b);
+    for (const lo of sets) {
+      detail.appendChild(h('div', 'cl-group cl-triadset', stringSetName(lo, n)));
+      const grid = h('div', 'cl-cards cl-triads' + (C.getView() === 'tab' ? ' tab' : ''));
+      all.filter((v) => v.set === lo).sort((a, b) => a.at - b.at || a.inv - b.inv).forEach((v) => {
+        const card = h('div', 'cl-card');
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.title = `${pretty(name)} · ${INV[v.inv]} · click to put ${pretty(name)} in your notes`;
+        card.appendChild(h('span', 'cl-card-name', pretty(name)));
+        card.appendChild(C.diagram(v, name));
+        card.appendChild(h('span', 'cl-card-sig', C.signature(v)));
+        card.appendChild(h('span', 'cl-card-kind', INV[v.inv]));
+        const pick = () => { insertAtCaret(name); if (once) close(); };
+        card.addEventListener('click', pick);
+        card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+        grid.appendChild(card);
+      });
+      detail.appendChild(grid);
+    }
+  }
+
   // Clicking a chord puts its name at the cursor in the notes (once per chord
   // each time the window is open), as chord text, followed by a space.
   function insertAtCaret(name) {
@@ -436,7 +545,7 @@
     });
     const cancel = h('button', 'cl-btn', 'Cancel');
     cancel.addEventListener('click', () => { const back = ed.from || selected; ed = null; renderSetup(); showChord(back); });
-    acts.append(save, cancel);
+    acts.append(cancel, save);
     detail.append(acts, msg);
 
     function refresh(fromTab) {
@@ -460,6 +569,13 @@
       else {
         const top = h('div', 'cl-ident-main');
         top.append(h('span', 'cl-ident-lbl', 'Chord'), h('b', 'cl-ident-name', names.length ? pretty(names[0]) : '?'));
+        // This exact shape: in the library already, or new?
+        if (names.length) {
+          const sig = ed.frets.join();
+          const inLib = names.some((nm) => C.voicings(nm).some((v) => !v.custom && v.frets.join() === sig));
+          const mine = C.customs().some((c) => c.frets && c.frets.join() === sig && c.id !== ed.id);
+          top.appendChild(h('span', `cl-ident-badge ${inLib || mine ? 'have' : 'new'}`, inLib ? '(already in library)' : mine ? '(already in Mine)' : 'New'));
+        }
         ident.appendChild(top);
         if (names.length > 1) {
           const also = h('div', 'cl-ident-also');

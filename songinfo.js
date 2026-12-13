@@ -1,9 +1,8 @@
-/* My YouTube Guitar Companion · Notes (the menu-bar button): the Song Notes window
+/* My YouTube Guitar Companion · Notebook (the menu-bar button): each song's own notebook
  *
- * Per song: My Notes (comments, anything you like), and Notes & Links: entries with a
- * name (pick Lesson, Tabs, Cover … or type your own), a comment, and a link if you like
- * (a note doesn't need one). Click a link to open it in a new window; edit or delete
- * an entry. The window also shows when
+ * Per song: Notes (a title if you like, and the note: Save Note) and Links (a name:
+ * pick Lesson, Tabs, Cover … or type your own, the link and a comment: Save Link).
+ * Click a link to open it in a new window; edit or delete any of them. The window also shows when
  * the song was saved and when it was last updated.
  * Saved as you type, as info:<videoId> (older details kept); included in
  * File ▸ Save / Open and removed with the video.
@@ -56,7 +55,7 @@
   /** A stored or restored Song Notes, checked and trimmed. */
   function cleanInfo(x) {
     x = x && typeof x === 'object' ? x : {};
-    const out = { style: x.style === 'mla' ? 'mla' : 'apa', notes: String(x.notes || '').slice(0, 20000), updated: Number.isFinite(x.updated) ? x.updated : 0 };
+    const out = { style: x.style === 'mla' ? 'mla' : 'apa', notes: String(x.notes || '').slice(0, 20000), doc: String(x.doc || '').replace(/\r/g, '').slice(0, 100000), updated: Number.isFinite(x.updated) ? x.updated : 0 };
     FIELDS.forEach(([k]) => { out[k] = clean(x[k]).slice(0, 200); });
     if (!DIFFICULTY.includes(out.difficulty)) out.difficulty = '';
     const v = x.video && typeof x.video === 'object' ? x.video : null;
@@ -68,7 +67,7 @@
       return {
         id: ID_OK.test(String(s.id || '')) ? String(s.id) : newId(),
         kind: s.kind === 'video' ? 'video' : 'web',
-        url, title: clean(s.title).slice(0, 400), author: clean(s.author).slice(0, 300), site: clean(s.site).slice(0, 200),
+        url, title: url ? clean(s.title).slice(0, 400) : String(s.title ?? '').replace(/\r/g, '').trim().slice(0, 5000),   // a note keeps its lines author: clean(s.author).slice(0, 300), site: clean(s.site).slice(0, 200),
         published: clean(s.published).slice(0, 10), accessed: clean(s.accessed).slice(0, 10),
         label: clean(s.label).slice(0, 80),       // its name: Lesson, Cover … or anything you like
       };
@@ -100,44 +99,52 @@
   const overlay = h('div', 'cl-overlay si-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win si-win" role="dialog" aria-modal="true" aria-label="Song Notes" tabindex="-1">
+    <div class="cl-win si-win" role="dialog" aria-modal="true" aria-label="Notebook" tabindex="-1">
       <div class="cl-head">
-        <span class="cl-title">${ICON}<span class="si-title">Song Notes</span></span>
+        <span class="cl-title">${ICON}<span class="si-title">Notebook</span></span>
         <button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="si-body">
         <div class="si-dates"></div>
-        <section class="si-sec">
-          <h3>My Notes</h3>
-          <textarea class="si-notes" rows="6" placeholder="Comments, anything about this song: where you heard it, who to ask, what to practise next…"></textarea>
+        <section class="si-sec si-docsec">
+          <div class="si-sechead"><h3>Notes</h3><span class="si-grow"></span><span class="si-saved" aria-live="polite"></span></div>
+          <textarea class="si-in si-doc" maxlength="100000" placeholder="Write anything about this song: it’s saved as you type." aria-label="Notes" spellcheck="true"></textarea>
         </section>
         <section class="si-sec">
-          <div class="si-sechead"><h3>Notes &amp; Links</h3><span class="si-grow"></span><button class="cl-btn small si-addbtn" type="button" title="Add a note (a link is optional)">+ Add Note</button></div>
-          <ul class="si-links"></ul>
-          <form class="si-add" autocomplete="off">
-            <input class="si-in si-newlabel" type="text" list="si-labels" maxlength="80" placeholder="Name" aria-label="Name (pick one or type your own)" title="A name for the link: pick one or type your own" spellcheck="false">
-            <input class="si-in si-desc" type="text" maxlength="300" placeholder="Note" aria-label="Note">
-            <input class="si-in si-url" type="text" placeholder="Link (optional)" aria-label="Link (optional)" spellcheck="false">
-            <button class="cl-btn primary small" type="submit">Add</button>
+          <div class="si-sechead"><h3>Links</h3></div>
+          <ul class="si-list si-links-list"></ul>
+          <form class="si-form si-linkform" autocomplete="off">
+            <input class="si-in si-l-name" type="text" list="si-labels" maxlength="80" placeholder="Name" aria-label="Name (pick one or type your own)" spellcheck="false">
+            <input class="si-in si-l-url" type="text" placeholder="Link" aria-label="Link" spellcheck="false">
+            <input class="si-in si-l-text" type="text" maxlength="400" placeholder="Comment (optional)" aria-label="Comment (optional)">
+            <div class="si-formacts"><button class="cl-btn primary small" type="submit">Save Link</button><button class="cl-btn small si-cancel" type="button">Cancel</button></div>
           </form>
           <datalist id="si-labels">${LABELS.map((l) => `<option value="${l}">`).join('')}</datalist>
         </section>
+      </div>
+      <div class="si-foot">
+        <label class="tn-opt si-incl" title="Put the links in too, after the notes"><input type="checkbox" class="si-pl" checked><span>Include Links</span></label>
+        <button class="cl-btn si-print" type="button" title="Print the notebook">Print</button>
+        <span class="si-savewrap"><button class="cl-btn si-save" type="button" aria-haspopup="menu" title="Save the notebook as a file">Save As ▾</button>
+          <span class="si-savemenu" role="menu" hidden><button type="button" data-k="pdf" role="menuitem">PDF (.pdf)</button><button type="button" data-k="docx" role="menuitem">Word (.docx)</button><button type="button" data-k="txt" role="menuitem">Text (.txt)</button></span></span>
+        <span class="si-grow"></span><button class="cl-btn si-closebtn" type="button">Close</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
   const $o = (sel) => overlay.querySelector(sel);
 
-  let info = cleanInfo({});        // stored as before (info:<videoId>): a link's name is its label, its comment its title
+  let info = cleanInfo({});        // stored as before (info:<videoId>): entries in .sources (a link has a url; a note doesn't)
   let vid = null;
-  let editing = null;              // id of the link being edited
-  let confirmDel = null;           // id of the link asking "Delete?"
+  let editing = null;              // id of the entry being edited (in its form)
+  let confirmDel = null;           // id of the entry asking "Delete?"
   let saved = { savedAt: 0, notesUpdated: 0 };
   const key = () => `info:${vid}`;
   let saveTimer = 0;
   function save() {
     info.updated = Date.now();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (vid) E.store.set({ [key()]: info }).catch(() => {}); }, 300);
+    saveTimer = setTimeout(() => { if (vid) E.store.set({ [key()]: info }).catch(() => {}); }, 200);
+    window.dispatchEvent(new Event('mygc:song-saved'));   // (saves the video too, if it isn't yet)
     renderDates();
   }
   async function load(id) {
@@ -151,6 +158,17 @@
       const v = r && r.videos && r.videos[id];
       saved = { savedAt: (v && v.savedAt) || 0, notesUpdated: (r && r[`notes:${id}`] && r[`notes:${id}`].updated) || 0, title: (v && v.title) || '' };
     } catch (_) {}
+    // One document now: the old "My Notes" box and any separate notes go into it, in order
+    const olds = info.sources.filter((x) => !x.url);
+    if ((info.notes && info.notes.trim()) || olds.length) {
+      const parts = [];
+      if (info.notes && info.notes.trim()) parts.push(info.notes.trim());
+      olds.forEach((x) => { const t = [x.label && x.label !== 'My Notes' ? x.label : '', x.title || ''].filter((v) => v.trim()).join('\n'); if (t) parts.push(t); });
+      info.doc = [info.doc.trim(), ...parts].filter(Boolean).join('\n\n').slice(0, 100000);
+      info.notes = '';
+      info.sources = info.sources.filter((x) => x.url);
+      if (vid) E.store.set({ [key()]: info }).catch(() => {});
+    }
   }
   function renderDates() {
     const last = Math.max(saved.notesUpdated || 0, info.updated || 0, saved.savedAt || 0);
@@ -170,104 +188,223 @@
   }
   const shortUrl = (u) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 
-  // ----- The links: name (opens it), the link, the comment; Open · Edit · Delete -----
-  function renderLinks() {
-    const list = $o('.si-links');
+  // ----- The two lists: notes, and links. Each entry: Edit (in the form below) · Delete -----
+  function render() {
+    renderList($o('.si-links-list'), info.sources.filter((x) => x.url), true);
+    overlay.querySelectorAll('.si-form').forEach((f) => f.classList.toggle('editing', !!editing && f === formFor(editing)));
+  }
+  const entry = (id) => info.sources.find((x) => x.id === id);
+  const formFor = () => $o('.si-linkform');
+  function renderList(list, items, links) {
     list.textContent = '';
-    if (!info.sources.length) { list.appendChild(h('li', 'si-none', 'Nothing yet. Add a note below, with a link to a lesson, a tab, a cover … if you like.')); return; }
-    info.sources.forEach((src) => {
-      const li = h('li', 'si-link-row');
-      if (editing === src.id) { li.classList.add('editing'); li.appendChild(editRow(src)); list.appendChild(li); return; }
-      const main = h('div', 'si-link-main');
-      if (src.url) {
+    list.hidden = !items.length;
+    items.forEach((src) => {
+      const li = h('li', `si-row${editing === src.id ? ' editing' : ''}`);
+      // drag a row (by its handle, or anywhere on it) to put it somewhere else in its list
+      li.draggable = true;
+      li.dataset.id = src.id;
+      li.addEventListener('dragstart', (e) => { if (e.target.closest('a, button, input')) { e.preventDefault(); return; } dragId = src.id; li.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', src.id); } catch (_) {} });
+      li.addEventListener('dragend', () => { dragId = null; li.classList.remove('drag'); list.querySelectorAll('.over-top, .over-bottom').forEach((x) => x.classList.remove('over-top', 'over-bottom')); });
+      li.addEventListener('dragover', (e) => {
+        const d = dragId && entry(dragId);
+        if (!d || dragId === src.id || !!d.url !== !!src.url) return;      // notes with notes, links with links
+        e.preventDefault();
+        const r = li.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+        li.classList.toggle('over-bottom', below); li.classList.toggle('over-top', !below);
+      });
+      li.addEventListener('dragleave', () => li.classList.remove('over-top', 'over-bottom'));
+      li.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const below = li.classList.contains('over-bottom');
+        li.classList.remove('over-top', 'over-bottom');
+        move(dragId, src.id, below);
+      });
+      const grip = h('span', 'si-grip', '⋮⋮'); grip.title = 'Drag to move';
+      li.appendChild(grip);
+      const main = h('div', 'si-row-main');
+      if (links) {
         const a = h('a', 'si-link', src.label || src.site || shortUrl(src.url));
         a.href = src.url; a.title = `Open in a new window: ${src.url}`;
         a.addEventListener('click', (e) => { e.preventDefault(); openLink(src.url); });
         main.appendChild(a);
         main.appendChild(h('span', 'si-url-small', shortUrl(src.url)));
-      } else if (src.label) main.appendChild(h('span', 'si-name', src.label));     // a note without a link
-      if (src.title) main.appendChild(h('span', 'si-comment', src.title));
+      } else if (src.label) main.appendChild(h('span', 'si-name', src.label));
+      if (src.title) main.appendChild(h(links ? 'span' : 'div', links ? 'si-comment' : 'si-notetext', src.title));
       li.appendChild(main);
       const acts = h('span', 'si-acts');
       const btn = (html, title, fn, cls = '') => { const b = h('button', `si-act ${cls}`); b.type = 'button'; b.title = title; b.innerHTML = html; b.addEventListener('click', fn); acts.appendChild(b); };
       if (confirmDel === src.id) {
-        acts.appendChild(h('span', 'si-ask', src.url ? 'Delete this link?' : 'Delete this note?'));
-        btn('<span>Delete</span>', 'Delete it', () => { info.sources = info.sources.filter((x) => x.id !== src.id); confirmDel = null; save(); renderLinks(); E.toast(src.url ? 'Link deleted' : 'Note deleted'); }, 'del-yes');
-        btn('<span>Keep</span>', 'Keep it', () => { confirmDel = null; renderLinks(); });
+        acts.appendChild(h('span', 'si-ask', links ? 'Delete this link?' : 'Delete this note?'));
+        btn('<span>Delete</span>', 'Delete it', () => { info.sources = info.sources.filter((x) => x.id !== src.id); confirmDel = null; if (editing === src.id) cancel(formFor(src.id)); save(); render(); }, 'del-yes');
+        btn('<span>Keep</span>', 'Keep it', () => { confirmDel = null; render(); });
       } else {
-        if (src.url) btn(`${LINK_ICON}<span>Open</span>`, 'Open in a new window', () => openLink(src.url), 'open');
-        btn('<span>Edit</span>', 'Change the name, note or link', () => { editing = src.id; confirmDel = null; renderLinks(); const f = list.querySelector('.editing input'); if (f) f.focus(); });
-        btn('<span>Delete</span>', 'Delete this', () => { confirmDel = src.id; renderLinks(); }, 'del');
+        if (links) btn(`${LINK_ICON}<span>Open</span>`, 'Open in a new window', () => openLink(src.url), 'open');
+        btn('<span>Edit</span>', 'Change it (in the form below)', () => startEdit(src));
+        btn('<span>Delete</span>', 'Delete', () => { confirmDel = src.id; render(); }, 'del');
       }
       li.appendChild(acts);
       list.appendChild(li);
     });
   }
-  function editRow(src) {
-    const f = h('form', 'si-add si-editrow');
-    f.autocomplete = 'off';
-    const inp = (cls, val, ph, extra = {}) => { const i = h('input', `si-in ${cls}`); i.type = 'text'; i.value = val || ''; i.placeholder = ph; Object.assign(i, extra); f.appendChild(i); return i; };
-    const lab = inp('si-newlabel', src.label, 'Name', { maxLength: 80 }); lab.setAttribute('list', 'si-labels');
-    const desc = inp('si-desc', src.title, 'Note', { maxLength: 300 });
-    const url = inp('si-url', src.url, 'Link (optional)');
-    const ok = h('button', 'cl-btn primary small', 'Done'); ok.type = 'submit';
-    const cancel = h('button', 'cl-btn small', 'Cancel'); cancel.type = 'button';
-    f.append(ok, cancel);
-    cancel.addEventListener('click', () => { editing = null; renderLinks(); });
-    f.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const u = url.value.trim() ? fromUrl(url.value) : { url: '', kind: 'web', site: '' };
-      if (!u) { E.toast('That doesn’t look like a web link (or leave it empty).', true); url.focus(); return; }
-      if (!u.url && !lab.value.trim() && !desc.value.trim()) { E.toast('Write a name or a note.', true); lab.focus(); return; }
-      Object.assign(src, { url: u.url, kind: u.kind, site: u.site, label: lab.value.trim().slice(0, 80), title: desc.value.trim().slice(0, 300) });
-      editing = null; save(); renderLinks();
-    });
-    f.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing = null; renderLinks(); } });
-    return f;
+  // ----- Move (drag) -----
+  let dragId = null;
+  function move(id, beforeId, after) {
+    const from = info.sources.findIndex((x) => x.id === id);
+    if (from < 0 || id === beforeId) return;
+    const [x] = info.sources.splice(from, 1);
+    let to = info.sources.findIndex((y) => y.id === beforeId);
+    if (to < 0) { info.sources.splice(from, 0, x); return; }
+    if (after) to++;
+    info.sources.splice(to, 0, x);
+    save(); render();
   }
+  // Print Notebook: the song's title, the notes, and the links if you like, printed or as a PDF / Word file
+  function sheet(withLinks) {
+    const title = $o('.si-title').textContent.replace(/^Notebook\s*·\s*/, '') || 'Notebook';
+    const root = document.createElement('div');
+    root.className = 'si-sheet';
+    const add = (tag, text, cls) => { const el = document.createElement(tag); if (cls) el.className = cls; el.textContent = text; root.appendChild(el); return el; };
+    add('h1', title);
+    const doc = (info.doc || '').replace(/\s+$/, '');
+    if (doc) { add('h2', 'Notes'); doc.split('\n').forEach((line) => { const p = add('p', line || ' '); if (!line) p.innerHTML = '<br>'; }); }
+    const links = info.sources.filter((x) => x.url);
+    if (withLinks && links.length) {
+      add('h2', 'Links');
+      links.forEach((x) => { add('p', `${x.label || x.site || shortUrl(x.url)}${x.title ? ` · ${x.title}` : ''}`, 'si-sheet-link'); add('p', x.url, 'si-sheet-url'); });
+    }
+    return { root, title };
+  }
+  function printOut(withLinks) {
+    const { root, title } = sheet(withLinks);
+    const css = 'body{font:12pt/1.5 Georgia,serif;margin:18mm;color:#111}h1{font:700 20pt system-ui,sans-serif;margin:0 0 4mm}h2{font:700 13pt system-ui,sans-serif;margin:7mm 0 2mm;border-bottom:1px solid #999}p{margin:0;white-space:pre-wrap}.si-sheet-link{font-weight:700;margin-top:3mm}.si-sheet-url{font:10pt monospace;color:#333;word-break:break-all}';
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(fr);
+    const d = fr.contentDocument;
+    d.open(); d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>${root.innerHTML}</body></html>`); d.close();
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (_) {} setTimeout(() => fr.remove(), 1500); }, 120);
+  }
+  async function saveAs(kind, withLinks) {
+    const { root, title } = sheet(withLinks);
+    root.style.cssText = 'position:fixed;left:-10000px;top:0;width:700px';
+    document.body.appendChild(root);
+    try {
+      if (kind === 'pdf' && window.FretPDF) {
+        const name = window.FretPDF.fileName(`${title} - Notebook`);
+        const handle = await window.FretPDF.pickSaveLocation(name);
+        if (handle === false) return;
+        E.toast('Creating the PDF…');
+        const blob = await window.FretPDF.build(root, { title: `${title} · Notebook`, keep: false });
+        const savedAs = await window.FretPDF.save(blob, name, handle);
+        E.toast(`Saved ${savedAs}`);
+      } else if (kind === 'docx' && window.FretDocx) {
+        await window.FretDocx.save(root, `${title} - Notebook`);
+      }
+    } catch (e) { E.toast(`Couldn’t save it: ${e.message}`, true); } finally { root.remove(); }
+  }
+  // Plain text: the title, the notes, the links
+  async function saveText(withLinks) {
+    const title = $o('.si-title').textContent.replace(/^Notebook\s*·\s*/, '') || 'Notebook';
+    const links = info.sources.filter((x) => x.url);
+    const txt = [title, '', (info.doc || '').replace(/\s+$/, ''), ...(withLinks && links.length ? ['', 'Links', ...links.map((x) => `${x.label || x.site || shortUrl(x.url)}${x.title ? ` · ${x.title}` : ''}\n${x.url}`)] : [])].join('\n').replace(/\n/g, '\r\n') + '\r\n';
+    const name = `${title.replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Notebook'} - Notebook.txt`;
+    const blob = new Blob([txt], { type: 'text/plain' });
+    try {
+      if (window.showSaveFilePicker) {
+        try {
+          const hd = await window.showSaveFilePicker({ id: 'mygc-notebook', suggestedName: name, types: [{ description: 'Text (.txt)', accept: { 'text/plain': ['.txt'] } }] });
+          const w = await hd.createWritable(); await w.write(blob); await w.close(); E.toast(`Saved ${hd.name}`); return;
+        } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const url = URL.createObjectURL(blob);
+      await chrome.downloads.download({ url, filename: name, saveAs: true, conflictAction: 'uniquify' });
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { E.toast(`Couldn’t save it: ${e.message}`, true); }
+  }
+  const withLinks = () => $o('.si-pl').checked && info.sources.some((x) => x.url);
+  $o('.si-print').addEventListener('click', () => printOut(withLinks()));
+  const saveMenu = $o('.si-savemenu');
+  const hideSave = () => { saveMenu.hidden = true; document.removeEventListener('mousedown', outSave, true); };
+  const outSave = (e) => { if (!e.target.closest('.si-savewrap')) hideSave(); };
+  $o('.si-save').addEventListener('click', () => { if (!saveMenu.hidden) return hideSave(); saveMenu.hidden = false; document.addEventListener('mousedown', outSave, true); });
+  saveMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    hideSave();
+    const wl = withLinks();
+    if (b.dataset.k === 'txt') saveText(wl); else saveAs(b.dataset.k, wl);
+  });
 
-  // ----- Adding a link -----
-  async function addLink() {
-    const raw = $o('.si-url').value.trim();
-    const u = raw ? fromUrl(raw) : { url: '', kind: 'web', site: '', youtubeId: null };
-    if (!u) { E.toast('That doesn’t look like a web link (or leave it empty for just a note).', true); $o('.si-url').focus(); return; }
-    if (!u.url && !$o('.si-newlabel').value.trim() && !$o('.si-desc').value.trim()) { E.toast('Write a note first.', true); $o('.si-desc').focus(); return; }
-    const src = { id: newId(), kind: u.kind, url: u.url, title: $o('.si-desc').value.trim().slice(0, 300), author: '', site: u.site, published: '', accessed: today(), label: $o('.si-newlabel').value.trim().slice(0, 80) };
-    info.sources.push(src);
-    ['.si-url', '.si-desc', '.si-newlabel'].forEach((s2) => { $o(s2).value = ''; });
-    save(); renderLinks();
-    $o('.si-newlabel').focus();
+  // Edit: the entry goes into its form; Save Note / Save Link keeps the change, Cancel doesn't
+  function startEdit(src) {
+    confirmDel = null;
+    clearForm($o('.si-linkform'));
+    editing = src.id;
+    $o('.si-l-name').value = src.label; $o('.si-l-url').value = src.url; $o('.si-l-text').value = src.title;
+    $o('.si-l-name').focus();
+    render();
+    formFor(src.id).scrollIntoView({ block: 'nearest' });
+  }
+  function clearForm(f) { f.querySelectorAll('input, textarea').forEach((i) => { i.value = ''; }); }
+  function cancel(f) {
+    clearForm(f);
+    if (editing && formFor(editing) === f) editing = null;
+    render();
+  }
+  overlay.querySelectorAll('.si-cancel').forEach((b) => b.addEventListener('click', () => cancel(b.closest('form'))));
+
+  // The notes: one document, saved as you type
+  let docT = 0;
+  $o('.si-doc').addEventListener('input', () => {
+    info.doc = $o('.si-doc').value.replace(/\r/g, '').slice(0, 100000);
+    $o('.si-saved').textContent = '';
+    clearTimeout(docT);
+    docT = setTimeout(() => { save(); $o('.si-saved').textContent = 'Saved'; }, 400);
+  });
+  // Save Link
+  $o('.si-linkform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = fromUrl($o('.si-l-url').value);
+    if (!u) { E.toast('That doesn’t look like a web link.', true); $o('.si-l-url').focus(); return; }
+    const name = $o('.si-l-name').value.trim().slice(0, 80), text = $o('.si-l-text').value.trim().slice(0, 400);
+    const old = editing && entry(editing) && entry(editing).url ? entry(editing) : null;
+    let src = old;
+    if (old) Object.assign(old, { url: u.url, kind: u.kind, site: u.site, label: name, title: text });
+    else { src = { id: newId(), kind: u.kind, url: u.url, title: text, author: '', site: u.site, published: '', accessed: today(), label: name }; info.sources.push(src); }
+    editing = null; clearForm($o('.si-linkform')); save(); render();
     // a YouTube link with no name: use the video's title
     if (!src.label && u.youtubeId) {
       const t = await youtubeTitle(u.youtubeId);
-      if (t && !src.label) { src.label = t.slice(0, 80); save(); if (!overlay.hidden && editing !== src.id) renderLinks(); }
+      if (t && !src.label) { src.label = t.slice(0, 80); save(); if (!overlay.hidden) render(); }
     }
-  }
-  $o('.si-add').addEventListener('submit', (e) => { e.preventDefault(); addLink(); });
-  $o('.si-addbtn').addEventListener('click', () => { const f = $o('.si-add'); f.scrollIntoView({ block: 'nearest' }); $o('.si-newlabel').focus(); });
-  $o('.si-notes').addEventListener('input', () => { info.notes = $o('.si-notes').value; save(); });
+  });
 
   // ----- Open / close -----
   async function open() {
     E.closeMenus();
     const id = E.getVideo();
-    if (!id) { E.toast('Open a YouTube video first: Song Notes belong to a song.', true); return; }
+    if (!id) return;
     await load(id);
     editing = null; confirmDel = null;
+    overlay.querySelectorAll('.si-form').forEach(clearForm);
     overlay.hidden = false;
-    $o('.si-title').textContent = `Song Notes${saved.title || E.getTitle() ? ` · ${saved.title || E.getTitle()}` : ''}`;
-    $o('.si-notes').value = info.notes;
+    $o('.si-title').textContent = `Notebook${saved.title || E.getTitle() ? ` · ${saved.title || E.getTitle()}` : ''}`;
+    $o('.si-title').title = $o('.si-title').textContent;
     renderDates();
-    renderLinks();
-    $o('.si-notes').focus();
+    render();
+    $o('.si-doc').value = info.doc || '';
+    $o('.si-saved').textContent = '';
+    $o('.si-pl').disabled = !info.sources.some((x) => x.url);
+    $o('.si-doc').focus();
   }
   function close() {
     overlay.hidden = true;
     editing = null; confirmDel = null;
     clearTimeout(saveTimer);
+    if (docT) { clearTimeout(docT); docT = 0; info.doc = $o('.si-doc').value.replace(/\r/g, '').slice(0, 100000); info.updated = Date.now(); }
     if (vid) E.store.set({ [key()]: info }).catch(() => {});
   }
   $o('.cl-close').addEventListener('click', close);
+  $o('.si-closebtn').addEventListener('click', close);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
   overlay.addEventListener('keydown', (e) => e.stopPropagation());
   document.addEventListener('keydown', (e) => { if (!overlay.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }, true);
@@ -277,9 +414,9 @@
   const btn = document.getElementById('notesBtn');
   if (btn) {
     btn.removeAttribute('data-menu');
-    btn.title = 'Song Notes: your comments and links for this song';
+    btn.title = 'Notebook: this song’s own notebook, with your notes and links';
     btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (!overlay.hidden) close(); else open(); });
-    const sync = () => { const off = !E.getVideo(); btn.disabled = off; btn.title = off ? 'Song Notes: open a video first' : 'Song Notes: your comments and links for this song'; };
+    const sync = () => { const off = !E.getVideo(); btn.disabled = off; btn.title = off ? 'Notebook: open a video first (each song has its own notebook)' : 'Notebook: this song’s own notebook, with your notes and links'; };
     E.onVideo(sync);
     sync();
   }

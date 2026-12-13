@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Tools ▸ Strum Editor
+/* My YouTube Guitar Companion · Tools ▸ Strums Editor
  *
  * Strum patterns for this song (guitar, ukulele, any instrument): write them on
  * a grid, save them by name, hear them, and put them in your notes.
@@ -346,14 +346,27 @@
   // ---------------------------------------------------------------------------
   // Sound: strummed chords from plucked strings (the Tuner's string sound)
   // ---------------------------------------------------------------------------
-  let ctx = null, master = null, noise = null;
+  let ctx = null, master = null, noise = null, body = null, bodyKind = '';
+  // master (volume) → the instrument's body (EQ) → dry + a small room (reverb) → speakers
   function audio() {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'interactive' });
-      master = ctx.createGain(); master.gain.value = prefs.volume; master.connect(ctx.destination);
+      if (window.FretAudioOut) window.FretAudioOut.use(ctx);          // File ▸ Settings ▸ Speakers
+      master = ctx.createGain(); master.gain.value = prefs.volume;
       noise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.2), ctx.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      // the room: a short stereo reverb made from decaying noise
+      const len = Math.round(ctx.sampleRate * 1.3), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 80 ? i / 80 : 1); }
+      const room = ctx.createConvolver(); room.buffer = ir;
+      const wet = ctx.createGain(); wet.gain.value = 0.16;
+      const out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 3; out.attack.value = 0.004; out.release.value = 0.2;
+      body = { lo: ctx.createBiquadFilter(), mid: ctx.createBiquadFilter(), hi: ctx.createBiquadFilter(), top: ctx.createBiquadFilter() };
+      body.lo.type = 'peaking'; body.mid.type = 'peaking'; body.hi.type = 'peaking'; body.top.type = 'lowpass';
+      master.connect(body.lo); body.lo.connect(body.mid); body.mid.connect(body.hi); body.hi.connect(body.top);
+      body.top.connect(out); body.top.connect(room); room.connect(wet); wet.connect(out); out.connect(ctx.destination);
     }
+    setBody(soundInst());
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     armSleep();
     return ctx;
@@ -365,16 +378,112 @@
     sleepT = setTimeout(() => { if (!ctx) return; if ((playing || pv)) armSleep(); else ctx.suspend().catch(() => {}); }, 20000);
   }
 
+  // The instrument it sounds like: the song's, unless something (Practice Strumming) picks another
+  let instOverride = null;
+  const soundInst = () => instOverride || C.getInstrument();
+  // The body of the instrument: a guitar's low "box" resonance and presence, a ukulele's smaller, softer body
+  function setBody(inst) {
+    if (!body || bodyKind === inst) return;
+    bodyKind = inst;
+    const B = { guitar: [105, 1.5, 230, 1, 3000, 1.5, 11000], guitar7: [95, 1.5, 220, 1, 3000, 1.5, 11000], bass: [70, 1.5, 180, 0.5, 1200, 0.5, 5000], ukulele: [190, 1, 420, 1, 2600, 1, 8000] }[inst] || [105, 1.5, 230, 1, 3000, 1.5, 11000];
+    body.lo.frequency.value = B[0]; body.lo.gain.value = B[1]; body.lo.Q.value = 1.4;
+    body.mid.frequency.value = B[2]; body.mid.gain.value = B[3]; body.mid.Q.value = 1.1;
+    body.hi.frequency.value = B[4]; body.hi.gain.value = B[5]; body.hi.Q.value = 0.8;
+    body.top.frequency.value = B[6]; body.top.Q.value = 0.5;
+  }
+  // ---------------------------------------------------------------------------
+  // A plucked string, made to sound like the instrument: two slightly different
+  // vibrations of the string (so it shimmers as real strings do), a pick (or finger)
+  // that excites it at a point along the string, a loss that dulls the high
+  // overtones as the note rings, the wooden body's resonances, and the pick's click.
+  // ---------------------------------------------------------------------------
+  const VOICES = {
+    //          seconds, ring (s at 110 Hz), brightness, where it's plucked, pick click, body modes [Hz, gain, Q]
+    guitar:  { dur: 3.8, ring: 8.0, bright: 0.62, at: 0.13, click: 0.05, body: [[98, 0.9, 9], [196, 0.7, 11], [390, 0.35, 12], [1100, 0.12, 6], [2700, 0.1, 5]], top: 7500 },
+    guitar7: { dur: 4.0, ring: 8.5, bright: 0.6, at: 0.13, click: 0.05, body: [[92, 0.9, 9], [190, 0.7, 11], [385, 0.35, 12], [1100, 0.12, 6], [2700, 0.1, 5]], top: 7500 },
+    ukulele: { dur: 2.6, ring: 4.2, bright: 0.38, at: 0.22, click: 0.025, body: [[240, 0.9, 10], [460, 0.6, 12], [880, 0.3, 10], [2000, 0.1, 6]], top: 5200 },
+    bass:    { dur: 4.4, ring: 10.0, bright: 0.3, at: 0.16, click: 0.02, body: [[55, 0.6, 7], [110, 0.4, 8]], top: 2800 },
+  };
+  function synth(sr, freq, inst, seed) {
+    const V = VOICES[inst] || VOICES.guitar;
+    const n = Math.round(V.dur * sr);
+    const out = new Float32Array(n);
+    let rnd = seed >>> 0 || 1;
+    const rand = () => { rnd = (rnd * 1664525 + 1013904223) >>> 0; return rnd / 4294967296 * 2 - 1; };
+    // the excitation: soft noise, shaped like the string under the pick, then the
+    // comb of where it was plucked (overtones with a node there are weaker)
+    const exciteLen = Math.max(4, Math.round(sr / freq));
+    const ex = new Float32Array(exciteLen);
+    let lp = 0;
+    const soft = 0.2 + 0.75 * V.bright;
+    for (let i = 0; i < exciteLen; i++) { lp += soft * (rand() - lp); ex[i] = lp * Math.sin(Math.PI * (i + 0.5) / exciteLen) ** 0.6; }
+    const k = Math.max(1, Math.round(exciteLen * V.at));
+    const pluck = new Float32Array(exciteLen);
+    for (let i = 0; i < exciteLen; i++) pluck[i] = ex[i] - (i >= k ? ex[i - k] : 0) * 0.92;
+    // two vibrations of the string, a hair apart in pitch and decay
+    const ring = V.ring * Math.min(1.8, Math.max(0.45, Math.pow(110 / freq, 0.45)));
+    const loss = Math.min(0.48, 0.5 * (1 - V.bright) + 0.04 + Math.min(0.2, freq / 9000));
+    const one = (f, decayMul, gain) => {
+      const P = sr / f;
+      let N = Math.floor(P - loss), frac = P - loss - N;
+      if (frac < 0.1) { N -= 1; frac += 1; }
+      const c = (1 - frac) / (1 + frac);
+      const rho = Math.min(0.99998, Math.pow(10, -3 / (f * ring * decayMul)));
+      const line = new Float32Array(N);
+      for (let i = 0; i < N; i++) line[i] = pluck[Math.min(exciteLen - 1, Math.floor(i * exciteLen / N))];
+      let idx = 0, prev = 0, apX = 0, apY = 0;
+      for (let i = 0; i < n; i++) {
+        const x = line[idx];
+        const y = (1 - loss) * x + loss * prev; prev = x;                       // the string's loss: highs fade first
+        const ap = c * y + apX - c * apY; apX = y; apY = ap;                     // fine tuning
+        line[idx] = ap * rho;
+        idx = idx + 1 === N ? 0 : idx + 1;
+        out[i] += x * gain;
+      }
+    };
+    one(freq, 1, 0.62);
+    one(freq * (1 + 0.0009 + rand() * 0.0004), 0.82, 0.38);
+    // the pick (or finger) on the string: a tiny bright click at the start
+    const clickN = Math.round(sr * 0.012);
+    let hp = 0, hpx = 0;
+    for (let i = 0; i < clickN; i++) { const x = rand(); hp = 0.75 * (hp + x - hpx); hpx = x; out[i] += hp * V.click * (1 - i / clickN) ** 2; }
+    // the body: resonant modes added to the string (two-pole band-pass filters), then a soft top end
+    const res = new Float32Array(n);
+    for (const [bf, bg, q] of V.body) {
+      const w = 2 * Math.PI * bf / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
+      const b0 = al / a0, b2 = -al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < n; i++) {
+        const x = out[i], y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        res[i] += y * bg;
+      }
+    }
+    const tw = Math.exp(-2 * Math.PI * V.top / sr);
+    let tl = 0, peak = 1e-9;
+    for (let i = 0; i < n; i++) {
+      const x = out[i] * 0.7 + res[i] * 1.6;
+      tl = (1 - tw) * x + tw * tl;
+      out[i] = tl;
+      const a = tl < 0 ? -tl : tl; if (a > peak) peak = a;
+    }
+    const g = 0.8 / peak, fadeN = Math.round(sr * 0.08);
+    for (let i = 0; i < n; i++) out[i] *= g * (i > n - fadeN ? (n - i) / fadeN : 1);
+    return out;
+  }
+
   const bufs = new Map();
   function stringBuf(midi) {
-    const inst = C.getInstrument();
-    const key = `${midi}|${inst}|${ctx.sampleRate}`;
+    const inst = soundInst();
+    const variant = Math.floor(Math.random() * 3);              // three slightly different plucks per note
+    const key = `${midi}|${inst}|${variant}|${ctx.sampleRate}`;
     if (bufs.has(key)) { const b = bufs.get(key); bufs.delete(key); bufs.set(key, b); return b; }   // most recent last
     {
-      if (bufs.size >= 24) bufs.delete(bufs.keys().next().value);
-      const voice = inst === 'ukulele' ? { ring: 2, bright: 0.45, at: 0.18 } : inst === 'bass' ? { ring: 3, bright: 0.4, at: 0.2 } : { ring: 2.6, bright: 0.78, at: 0.13 };
+      if (bufs.size >= 72) bufs.delete(bufs.keys().next().value);
+      const voice = inst === 'ukulele' ? { ring: 2.4, bright: 0.5, at: 0.2 } : inst === 'bass' ? { ring: 3.5, bright: 0.4, at: 0.2 } : { ring: 3.4, bright: 0.8, at: 0.12 };
+      voice.seed = 12345 + variant * 7919 + midi * 31;
       const freq = 440 * Math.pow(2, (midi - 69) / 12);
-      const data = window.FretTuner && window.FretTuner.pluck ? window.FretTuner.pluck(ctx.sampleRate, freq, 2.4, voice) : null;
+      const data = synth(ctx.sampleRate, freq, inst, voice.seed);
       const b = ctx.createBuffer(1, data ? data.length : 1, ctx.sampleRate);
       if (data) b.copyToChannel(data, 0);
       bufs.set(key, b);
@@ -388,14 +497,35 @@
   }
   /** Notes of the chord used for the sound (lowest string first, MIDI). */
   function chordNotes(name) {
+    if (instOverride && instOverride !== C.getInstrument()) return chordOn(name, instOverride);
     const tuning = C.getTuning(), capo = C.getCapo();
     const list = C.voicings ? C.voicings(name) : [];
     const shape = list && list[0];
     if (!shape) return tuning.map((m) => m + capo);
     return shape.frets.map((f, i) => (f < 0 ? null : tuning[i] + capo + f)).filter((m) => m != null);
   }
+  // A chord on another instrument (its standard tuning): each string the nearest chord note in
+  // the first frets, the lowest strings left out until the root.
+  const STD = { guitar: [40, 45, 50, 55, 59, 64], guitar7: [35, 40, 45, 50, 55, 59, 64], bass: [28, 33, 38, 43], ukulele: [67, 60, 64, 69] };
+  function chordOn(name, inst) {
+    const c = C.parseChord(name);
+    const t = STD[inst] || STD.guitar;
+    if (!c) return t.slice();
+    const tones = new Set(c.iv.map((x) => (c.root + x) % 12));
+    const bass = c.bass != null ? c.bass : c.root;
+    const out = [];
+    let started = inst === 'ukulele';                     // a ukulele strums every string
+    t.forEach((open) => {
+      let f = -1;
+      for (let k = 0; k <= 4; k++) if (tones.has((open + k) % 12)) { f = k; break; }
+      if (!started) { const fr = [0, 1, 2, 3, 4, 5].find((k) => (open + k) % 12 === bass); if (fr == null) return; f = fr; started = true; }
+      if (f >= 0) out.push(open + f);
+    });
+    if (inst === 'bass') return out.slice(0, 2);
+    return out.length >= 2 ? out : t.slice();
+  }
   function stroke(kind, t, notes, accent, stepDur) {
-    const spread = Math.min(0.014, stepDur / 10);
+    const spread = Math.min(soundInst() === 'ukulele' ? 0.01 : 0.016, stepDur / 9);
     damp(t);
     if (kind === 'X') {
       // a chuck: muted strings, a short percussive burst
@@ -411,12 +541,22 @@
       return;
     }
     const order = kind === 'D' ? notes : notes.slice().reverse().slice(0, Math.max(3, notes.length - 2));
-    const level = (kind === 'D' ? 0.42 : 0.3) * accent;
+    const level = (kind === 'D' ? 0.4 : 0.3) * accent;
+    const n = notes.length;
+    // the pick across the strings: a soft scrape
+    const sc = ctx.createBufferSource(); sc.buffer = noise;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3500;
+    const sg = ctx.createGain(); sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.05 * accent, t + 0.003); sg.gain.exponentialRampToValueAtTime(0.0001, t + spread * order.length + 0.02);
+    sc.connect(hp); hp.connect(sg); sg.connect(master); sc.start(t); sc.stop(t + 0.12);
     order.forEach((m, k) => {
-      const at = t + k * spread;
+      const at = t + k * spread * (0.8 + Math.random() * 0.4);       // a hand, not a machine
       const src = ctx.createBufferSource(); src.buffer = stringBuf(m);
-      const g = ctx.createGain(); g.gain.value = level;
-      src.connect(g); g.connect(master); src.start(at); src.stop(at + 2.4);
+      src.detune.value = (Math.random() - 0.5) * 6;                   // strings are never quite in tune
+      const g = ctx.createGain(); g.gain.value = level * (0.85 + Math.random() * 0.3) * (kind === 'D' ? 1 - 0.25 * (k / n) : 1);
+      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      const idx = notes.indexOf(m);
+      if (pan) { pan.pan.value = n > 1 ? (idx / (n - 1) - 0.5) * 0.5 : 0; src.connect(g); g.connect(pan); pan.connect(master); } else { src.connect(g); g.connect(master); }
+      src.start(at); src.stop(at + src.buffer.duration);
       ringing.push(g);
     });
   }
@@ -436,9 +576,9 @@
     del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path class="fill" d="M8 5v14l11-7z"/></svg>',
     stop: '<svg viewBox="0 0 24 24"><rect class="fill" x="6" y="6" width="12" height="12" rx="1.5"/></svg>',
-    // the same icons as the Tab Editor and the Loops row (Save · Delete · New)
+    // the same icons as the Tabs Editor and the Loops row (Save · Delete · New)
     save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>',
-    // measures, as in the Tab Editor
+    // measures, as in the Tabs Editor
     mBefore: '<svg viewBox="0 0 24 24"><path d="M10 7h12M10 11h12M10 15h12M10 19h12" stroke-width="1.3"/><path d="M10 6v14" stroke-width="2"/><path d="M5 9v8M1 13h8"/></svg>',
     mAfter: '<svg viewBox="0 0 24 24"><path d="M2 7h12M2 11h12M2 15h12M2 19h12" stroke-width="1.3"/><path d="M14 6v14" stroke-width="2"/><path d="M19 9v8M15 13h8"/></svg>',
     mDel: '<svg viewBox="0 0 24 24"><path d="M2 7h12M2 11h12M2 15h12M2 19h12" stroke-width="1.3"/><path d="M14 6v14" stroke-width="2"/><path d="M16.5 10.5l5 5M21.5 10.5l-5 5"/></svg>',
@@ -447,9 +587,9 @@
   const overlay = h('div', 'cl-overlay sr-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Strum Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Strums Editor">
       <div class="cl-head">
-        <span class="cl-title">${ICON.title}Strum Editor</span>
+        <span class="cl-title">${ICON.title}Strums Editor</span>
         <button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-body">
@@ -481,7 +621,11 @@
     try { await E.store.set({ [key()]: strums }); } catch (_) {}
     window.dispatchEvent(new Event('mygc:lists-changed'));
   }
-  function changed() { if (cur) cur.updated = Date.now(); dirty = true; if (saveBtn) saveBtn.disabled = false; }
+  function changed() {
+    if (cur) cur.updated = Date.now(); dirty = true; if (saveBtn) saveBtn.disabled = false;
+    const ib = right && right.querySelector('.cl-insed');
+    if (ib && cur) ib.disabled = !cur.cells.some((v) => v);
+  }
 
   // The song's BPM if the metronome has a real one (not just its starting 120), else 80.
   const songBpm = () => { const m = window.FretLoops && window.FretLoops.metro ? window.FretLoops.metro.get().bpm : null; return m && m !== 120 ? m : null; };
@@ -508,11 +652,12 @@
     if (i >= 0) strums[i] = clean; else strums.unshift(clean);
     dirty = false;
     await persist();
+    window.dispatchEvent(new Event('mygc:song-saved'));
     if (quiet === true) return;
     renderList(); renderEditor();
     E.toast(`Saved ${clean.name}`);
   }
-  // Changes are kept (saved) when you close or move to another pattern, like the Tab Editor.
+  // Changes are kept (saved) when you close or move to another pattern, like the Tabs Editor.
   async function keepChanges() { if (cur && dirty) await saveCur(true); }
   async function removePattern(id) {
     const p = strums.find((s) => s.id === id);
@@ -603,7 +748,7 @@
     right.textContent = '';
     grid = null; staffBox = null;
     if (!cur) edit(null);
-    // Name · Save · Delete · New (like the Tab Editor)
+    // Name · Save · Delete · New (like the Tabs Editor)
     const top = h('div', 'tb-top');
     const name = h('input', 'cl-name tb-name sr-name');
     name.value = cur.name; name.maxLength = 40; name.spellcheck = false; name.title = 'Pattern Name'; name.setAttribute('aria-label', 'Pattern Name');
@@ -616,7 +761,18 @@
     const delBtn = act('del', 'Delete', ICON.del, () => removePattern(cur.id));
     delBtn.disabled = !isSaved(cur);
     act('new', 'New Pattern', ICON.newOne, async () => { stop(); await keepChanges(); edit(null); renderList(); renderEditor(); const n = right.querySelector('.sr-name'); if (n) n.select(); });
-    top.append(name, acts);
+    // + New Strum, and under it Insert Into Editor (this pattern, as a picture, at your cursor)
+    const nb = h('button', 'cl-btn small primary', '+ New Strum');
+    nb.type = 'button'; nb.title = 'Start a new strum pattern (this one keeps its changes)';
+    nb.addEventListener('click', async () => { stop(); await keepChanges(); edit(null); renderList(); renderEditor(); const n = right.querySelector('.sr-name'); if (n) n.select(); });
+    const ib = h('button', 'cl-btn small cl-insed');
+    ib.type = 'button';
+    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
+    ib.disabled = !cur || !cur.cells.some((v) => v);
+    ib.title = ib.disabled ? 'Put some strokes in the pattern first' : 'Put this pattern in your notes (a picture), where your cursor was';
+    ib.addEventListener('click', () => insertPicture(cur));
+    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
+    top.append(name, acts, grp);
     right.appendChild(top);
 
     // Preset · time · notes · bars · what to show
@@ -636,67 +792,12 @@
       }, 'Time signature: beats in a bar (top) and the note that gets a beat (bottom)'),
       select('Notes', subsFor(cur.beats), cur.sub, (v) => { reshape(cur, cur.beats, +v, cur.bars); changed(); renderEditor(); }, 'The shortest strum: each step is one of these'),
       measureTools(),
-      h('span', 'sr-grow'),
-      volume(),
     );
     right.appendChild(shape);
+    // The pattern: the counts with arrows, the music under it, and the stroke buttons, in one card
+    const card = h('div', 'sr-card');
+    right.appendChild(card);
 
-    // Type it: the count, and the strokes under it (the grid and the staff follow)
-    //   Count   1 + 2 + 3 + 4 +
-    //   Strum   D - D U - U D U
-    // (With the count left empty, the strum line can also be one group per beat: D DU -U DU.)
-    const typed = h('div', 'sr-typed');
-    const cf = counted(cur);
-    const mk = (cls, label, value, ph, tip) => {
-      const row = h('div', 'sr-row sr-typed-row');
-      const l = h('label', 'sr-typed-lbl', label);
-      const inp = h('input', `sr-typed-in ${cls}`);
-      inp.type = 'text'; inp.spellcheck = false; inp.value = value; inp.placeholder = ph; inp.title = tip;
-      inp.setAttribute('aria-label', label);
-      l.htmlFor = inp.id = `srTyped${label}`;
-      row.append(l, inp);
-      typed.appendChild(row);
-      return inp;
-    };
-    const ci = mk('sr-count', 'Count', cf.count, '1 + 2 + 3 + 4 +', 'The count: beat numbers 1 2 3 4, + (or &) for "and", e and a for 16ths. | between bars is optional.');
-    const ti = mk('sr-strokes', 'Strum', cf.strokes, 'D - D U - U D U', 'One stroke under each count: D down, U up, X mute, - rest, > in front to accent.\nOr leave Count empty and type one group per beat: D DU -U DU');
-    const tm = h('span', 'sr-typed-msg', '');
-    typed.appendChild(tm);
-    let typedT = 0;
-    const applyTyped = (final, from) => {
-      const r = ci.value.trim() ? parseCounted(ci.value, ti.value, cur) : parseCompact(ti.value, cur);
-      if (r.error) { tm.textContent = r.error; tm.classList.add('bad'); return; }
-      tm.textContent = ''; tm.classList.remove('bad');
-      const same = r.sub === cur.sub && r.bars === cur.bars && r.cells.join() === cur.cells.join() && r.acc.join() === cur.acc.join();
-      if (same) return;
-      Object.assign(cur, { sub: r.sub, bars: r.bars, cells: r.cells, acc: r.acc });
-      sel = Math.min(sel, cur.cells.length - 1);
-      changed();
-      const pos = from ? from.selectionStart : 0;
-      const which = from === ci ? '.sr-count' : '.sr-strokes';
-      renderEditor();
-      const again = right.querySelector(which);
-      if (again && !final) {
-        // keep what you're typing as you typed it
-        again.value = from.value;
-        if (which === '.sr-count') right.querySelector('.sr-strokes').value = ti.value; else right.querySelector('.sr-count').value = ci.value;
-        again.focus(); again.setSelectionRange(pos, pos);
-      }
-    };
-    [ci, ti].forEach((inp) => {
-      inp.addEventListener('input', () => { clearTimeout(typedT); typedT = setTimeout(() => applyTyped(false, inp), 500); });
-      inp.addEventListener('keydown', (e) => {
-        e.stopPropagation();
-        if (e.key !== 'Enter') return;
-        e.preventDefault(); clearTimeout(typedT);
-        applyTyped(true, inp);
-        if (tm.classList.contains('bad')) return;                   // keep what you typed, with the message
-        const f = counted(cur); const c2 = right.querySelector('.sr-count'), t2 = right.querySelector('.sr-strokes');
-        if (c2) c2.value = f.count; if (t2) t2.value = f.strokes;
-      });
-      inp.addEventListener('blur', (e) => { if (e.relatedTarget === ci || e.relatedTarget === ti) return; clearTimeout(typedT); applyTyped(true, inp); });
-    });
-    right.appendChild(typed);
 
     const labels = countLabels(cur);
     const perBar = cur.beats * cur.sub;
@@ -714,14 +815,15 @@
         if (v && cur.acc[i]) accent.innerHTML = `<svg viewBox="0 0 20 20" class="sr-g sr-accent"><path d="${ACCENT}"/></svg>`;
         const sym = h('span', 'sr-sym');
         sym.innerHTML = glyphSvg(v, 'arrows');
-        cell.append(accent, sym, h('span', 'sr-count', labels[i]));
+        const letter = h('span', `sr-letter${v ? ` sr-l${v}` : ''}`, v === 'D' || v === 'U' ? v : '');
+        cell.append(accent, letter, sym, h('span', 'sr-count', labels[i]));
         cell.addEventListener('mousedown', (e) => e.preventDefault());
         cell.addEventListener('click', () => { lastView = 'grid'; pick(i); });
         grid.appendChild(cell);
       });
       grid.addEventListener('keydown', gridKeys);
       grid.addEventListener('focus', () => { lastView = 'grid'; });
-      right.appendChild(grid);
+      card.appendChild(grid);
     }
     // The music: a staff you can click on
     if (prefs.view !== 'numbers') {
@@ -733,11 +835,12 @@
       staffBox.addEventListener('click', (e) => { const r = e.target.closest('.sr-hit'); if (!r) return; lastView = 'staff'; pick(+r.dataset.i); });
       staffBox.addEventListener('keydown', gridKeys);
       staffBox.addEventListener('focus', () => { lastView = 'staff'; });
-      right.appendChild(staffBox);
+      card.appendChild(staffBox);
     }
 
     // Change the selected step
-    const paint = h('div', 'sr-row sr-paint');
+    const paint = h('div', 'sr-paint');
+    paint.appendChild(h('span', 'sr-paint-lbl', 'Selected step'));
     const gl = prefs.view === 'music' ? 'bow' : 'arrows';
     [['D', 'Down (D)'], ['U', 'Up (U)'], ['X', 'Mute (X)'], ['', 'Rest (-)']].forEach(([v, t]) => {
       const b = h('button', 'cl-btn small sr-pbtn');
@@ -753,7 +856,7 @@
     ac.addEventListener('mousedown', (e) => e.preventDefault());
     ac.addEventListener('click', () => toggleAccent(sel));
     paint.appendChild(ac);
-    right.appendChild(paint);
+    card.appendChild(paint);
 
     // Hear it
     const play = h('div', 'sr-row sr-play');
@@ -781,11 +884,16 @@
     const common = ['G', 'C', 'D', 'Em', 'Am', 'E', 'A', 'F', 'Dm'].filter((c) => !songChords.includes(c));
     if (!chordName || ![...songChords, ...common].includes(chordName)) chordName = songChords[0] || 'G';
     const ch = select('Chord', [...songChords, ...common].map((c) => [c, c]), chordName, (v) => { chordName = v; }, 'The chord it strums');
-    play.append(pb, bpm, song, ch, clk);
+    const prac = h('button', 'cl-btn small sr-practice');
+    prac.type = 'button'; prac.title = 'Practice this pattern: strum along over chord changes, with a count-in, speed-up, and a timing check through your microphone';
+    prac.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><circle cx="12" cy="14" r="6"/><path d="M12 14l2.5-2.5"/></svg><span>Practice</span>';
+    prac.addEventListener('click', () => { stop(); if (window.FretPractice) window.FretPractice.open({ pattern: copy(cur), chord: chordName }); });
+    play.append(pb, bpm, song, ch, clk, prac, h('span', 'sr-grow'), volume());
     right.appendChild(play);
 
     // Into the notes
     const ins = h('div', 'sr-row sr-ins');
+    ins.appendChild(h('span', 'sr-grow'));
     const ip = h('button', 'cl-btn primary', 'Insert As Picture');
     ip.title = 'As shown here: the numbers, the music, or both (prints and saves to PDF)';
     ip.addEventListener('click', () => insertPicture(cur));
@@ -884,7 +992,7 @@
     vol.appendChild(vr);
     return vol;
   }
-  // Measures, like the Tab Editor: insert one before / after the bar you're in, or delete it.
+  // Measures, like the Tabs Editor: insert one before / after the bar you're in, or delete it.
   function measureTools() {
     const box = h('span', 'tb-tools sr-mtools');
     const icon = (cls, title, svg, fn, off) => {
@@ -1154,15 +1262,15 @@
     E.toast('Strum pattern inserted');
   }
 
-  // Tools ▸ Strum Editor (after the Tab Editor)
+  // Tools ▸ Strums Editor (after the Tabs Editor)
   // ---------------------------------------------------------------------------
   // Jump between the editors: Chord · Scale · Tab · Strum, from each one's title bar
   // ---------------------------------------------------------------------------
   const EDITORS = [
-    ['Chord Editor', () => window.FretChordLib && window.FretChordLib.open()],
-    ['Scale Editor', () => window.FretScales && window.FretScales.open()],
-    ['Tab Editor', () => window.FretTabs && window.FretTabs.open()],
-    ['Strum Editor', () => open()],
+    ['Chords Editor', () => window.FretChordLib && window.FretChordLib.open()],
+    ['Scales Editor', () => window.FretScales && window.FretScales.open()],
+    ['Tabs Editor', () => window.FretTabs && window.FretTabs.open()],
+    ['Strums Editor', () => open()],
   ];
   const winOf = (label) => document.querySelector(`.cl-overlay > .cl-win[aria-label="${label}"]`);
   function addEditorNav() {
@@ -1199,32 +1307,29 @@
   const prev = E.builders.toolsMenu;
   E.builders.toolsMenu = (menu) => {
     if (prev) prev(menu);
-    const it = E.item({ html: `${ICON.title}<span>Strum Editor</span>`, onPick: () => open() });
+    const it = E.item({ html: `${ICON.title}<span>Strums Editor</span>`, onPick: () => open() });
     menu.appendChild(it);
-    // Tools has just the tools: Loops, Metronome, Tuner, Mic Tuner.
-    // (The four editors are in the Edit menu.)
+    // Tools: Loops, Metronome, Tuner, Mic Tuner, then EDITORS: Chords, Scales, Tabs,
+    // Strums, Intros/Outros (each its own window)
     const all = [...menu.children].filter((x) => x.classList.contains('menu-item'));
     const find = (re) => all.find((x) => re.test(x.textContent.trim()));
-    const eds = [/Chord Editor$/, /Scale Editor$/, /Tab Editor$/, /Strum Editor$/].map(find).filter(Boolean);
+    const old = [/Chords? Editor$/, /Scales? Editor$/, /Tabs? Editor$/, /Strums? Editor$/].map(find).filter(Boolean);
     const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Mic Tuner$/].map(find).filter(Boolean);
-    const rest = all.filter((x) => !eds.includes(x) && !tools.includes(x));
-    menu.textContent = '';
-    menu.append(...tools);
-    if (rest.length) menu.append(E.sep(), ...rest);
-  };
-  // Edit ▸ Editors: Chord, Scale, Tab, Strum (at the top of the Edit menu)
-  const prevEdit = E.builders.editMenu;
-  E.builders.editMenu = (menu) => {
-    if (prevEdit) prevEdit(menu);
+    const rest = all.filter((x) => !old.includes(x) && !tools.includes(x));
     const icon = (id) => { const b = document.getElementById(id); const svg = b && b.querySelector('svg'); return svg ? svg.outerHTML : ''; };
+    const IO = window.FretIntroOutro;
+    const ioReady = IO && IO.ready ? IO.ready() : false;
     const g = h('div', 'menu-group', 'Editors'); g.setAttribute('role', 'presentation');
-    const items = [
-      ['chordEditorBtn', 'Chord Editor', () => window.FretChordLib && window.FretChordLib.open()],
-      ['scaleEditorBtn', 'Scale Editor', () => window.FretScales && window.FretScales.open()],
-      ['tabEditorBtn', 'Tab Editor', () => window.FretTabs && window.FretTabs.open()],
-      ['strumEditorBtn', 'Strum Editor', () => open()],
+    const eds = [
+      ['chordEditorBtn', 'Chords Editor', () => window.FretChordLib && window.FretChordLib.open()],
+      ['scaleEditorBtn', 'Scales Editor', () => window.FretScales && window.FretScales.open()],
+      ['tabEditorBtn', 'Tabs Editor', () => window.FretTabs && window.FretTabs.open()],
+      ['strumEditorBtn', 'Strums Editor', () => open()],
     ].map(([id, label, fn]) => E.item({ html: `${icon(id)}<span>${label}</span>`, onPick: () => { E.closeMenus(); fn(); } }));
-    menu.prepend(g, ...items, E.sep());
+    if (IO) eds.push(E.item({ html: `${IO.ICON || ''}<span>Intros/Outros Editor</span>`, disabled: !ioReady, onPick: () => IO.open() }));
+    menu.textContent = '';
+    menu.append(...tools, g, ...eds);
+    if (rest.length) menu.append(E.sep(), ...rest);
   };
   const btn = document.getElementById('strumEditorBtn');
   if (btn) btn.addEventListener('click', () => open());
@@ -1246,12 +1351,23 @@
     stop: () => { if (ctx) damp(ctx.currentTime, 0.02); },
     /** Choke what's ringing at time t (a short, chopped strum). */
     mute: (t) => { if (ctx) damp(t, 0.015); },
+    /** A metronome click at time t (first: the first beat of a bar). */
+    click: (t, first) => { audio(); click(t, first); },
+    /** The AudioContext these sounds use (for timing against a microphone). */
+    ctx: () => audio(),
+    /** Sound like another instrument ('guitar', 'guitar7', 'ukulele', 'bass'), or null for the song's. */
+    setInstrument: (inst) => { instOverride = inst || null; if (body) setBody(soundInst()); },
     chordNotes,
   };
 
   window.FretStrums = {
     sound,
     open, insertSaved, cleanStrum, textLines, reshape, staffSvg, compact, parseCompact, counted, parseCounted, PRESETS,
+    countLabels, glyphSvg: (v) => glyphSvg(v, 'arrows'), TIMES,
+    /** A plucked string as samples: synth(sampleRate, Hz, 'guitar' | 'guitar7' | 'ukulele' | 'bass', seed). */
+    synth,
+    /** The pattern being edited (a copy), if the Strums Editor has one. */
+    current: () => (cur ? copy(cur) : null),
     list: () => strums.map((s) => ({ id: s.id, name: s.name })),
   };
 })();

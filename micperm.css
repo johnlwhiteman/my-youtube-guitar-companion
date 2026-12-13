@@ -1,0 +1,31 @@
+:root { color-scheme: light dark; --bg: #f4f4f2; --paper: #fff; --text: #1d1d1f; --muted: #6b6b70; --border: #dcdcd8; --focus: #2f80ed; --good: #1a9e5a; --bad: #d93a3f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #18181a; --paper: #232326; --text: #ececee; --muted: #a0a0a6; --border: #3a3a3f; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14.5px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.mp { max-width: 660px; margin: 40px auto; padding: 0 20px; display: flex; flex-direction: column; gap: 16px; }
+.mp-head { display: flex; gap: 14px; align-items: flex-start; }
+h1 { margin: 0 0 4px; font-size: 22px; }
+h2 { margin: 0 0 8px; font-size: 16px; }
+.mp-lead { margin: 0; color: var(--muted); }
+.mp-card { background: var(--paper); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+.mp-card[hidden] { display: none; }
+.mp-state { font-weight: 600; margin-bottom: 12px; }
+.mp-state.good { color: var(--good); }
+.mp-state.bad { color: var(--bad); }
+.mp-btn { height: 38px; padding: 0 18px; border-radius: 9px; border: 1px solid #2a68cc; background: linear-gradient(#3d8bfd, #2f74e0); color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.mp-btn:hover { filter: brightness(1.06); }
+.mp-btn.ghost { background: var(--paper); color: var(--text); border-color: var(--border); }
+.mp-btn.small { height: 28px; padding: 0 12px; font-size: 12.5px; }
+.mp-btn.on { background: var(--good); border-color: var(--good); }
+.mp-small { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.mp-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.mp-help ol, .mp-help ul { margin: 6px 0 0; padding-left: 20px; }
+.mp-help li { margin: 4px 0; }
+.mp-devs { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mp-dev { display: grid; grid-template-columns: 1fr 140px auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.mp-dev.picked { border-color: var(--good); box-shadow: 0 0 0 1px var(--good) inset; }
+.mp-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-sub { display: block; font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.mp-meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
+.mp-meter i { display: block; height: 100%; width: 0; background: var(--good); transition: width .08s linear; }
+.mp-dev.err .mp-meter { background: color-mix(in srgb, var(--bad) 20%, transparent); }

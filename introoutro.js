@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Edit ▸ Intro & Outro Ideas
+/* My YouTube Guitar Companion · Edit ▸ Intros/Outros Editor
  *
  * Ways to start a song before the singing comes in, and ways to end it, worked out
  * from the song in the editor: its key (Guess the Key), its chords, its first line and
@@ -516,8 +516,8 @@
   const overlay = h('div', 'cl-overlay io-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win io-win" role="dialog" aria-modal="true" aria-label="Intro & Outro Ideas" tabindex="-1">
-      <div class="cl-head"><span class="cl-title">Intro &amp; Outro Ideas</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="cl-win io-win" role="dialog" aria-modal="true" aria-label="Intros/Outros Editor" tabindex="-1">
+      <div class="cl-head"><span class="cl-title">Intros/Outros Editor</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="io-top">
         <div class="tn-seg io-kind" role="radiogroup" aria-label="Intro or outro">
           <button data-kind="intro" role="radio">Intro</button><button data-kind="outro" role="radio">Outro</button>
@@ -617,17 +617,9 @@
   }
   const songReady = () => { try { return !!C.guessKey(); } catch (_) { return false; } };
 
-  // Edit menu: after the Editors (Chord, Scale, Tab, Strum)
-  const prev = E.builders.editMenu;
-  E.builders.editMenu = (menu) => {
-    if (prev) prev(menu);
-    const ready = songReady();
-    const it = E.item({ html: `${ICON}<span>Intro &amp; Outro Ideas</span>`, disabled: !ready, hint: ready ? '' : 'Needs chords', onPick: () => open() });
-    const after = [...menu.children].find((x) => /Strum Editor/.test(x.textContent));
-    if (after) after.after(it); else menu.prepend(it);
-  };
+
   window.addEventListener('mygc:tuning-changed', () => { if (!overlay.hidden) { stop(); render(); } });
   window.addEventListener('mygc:time-changed', () => { if (!overlay.hidden) { stop(); render(); } });
 
-  window.FretIntroOutro = { open, close, readSong, ideas: IDEAS, play, stop, insert, tabLines };
+  window.FretIntroOutro = { open, close, readSong, ideas: IDEAS, play, stop, insert, tabLines, ready: songReady, ICON };
 })();

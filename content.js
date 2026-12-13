@@ -822,7 +822,7 @@
     return { update, hide };
   })();
 
-  // ----- Captions (Edit ▸ Insert Captions/Subtitles) --------------------------------------
+  // ----- Captions (Edit ▸ Insert ▸ Captions/Subtitles) --------------------------------------
   // page-bridge.js reads them from YouTube's player; this passes them along.
   const captionJobs = new Map();
   window.addEventListener('message', (e) => {

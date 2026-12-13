@@ -31,8 +31,6 @@
 
   const render = $('render');
   render.innerHTML = note.html;
-  // View ▸ Song Details off: no details line here either
-  try { const r = await chrome.storage.local.get('showDetails'); if (r && r.showDetails === false) render.querySelectorAll('.fn-details').forEach((n) => n.remove()); } catch (_) {}
 
   let blob;
   try {

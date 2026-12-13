@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Tab Editor
+/* My YouTube Guitar Companion · Tabs Editor
  *
  * Write tab, save it as named sections for this song (Intro, Solo, Riff …),
  * and put a section in your notes where the cursor is.
@@ -121,9 +121,9 @@
   const overlay = h('div', 'cl-overlay tb-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Tab Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Tabs Editor">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Tab Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Tabs Editor</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -372,7 +372,22 @@
       current = blankTab(); dirty = false; sel = { col: 0, row: 0 }; clearSel();
       renderList(); renderEditor(true);
     });
-    top.append(name, acts);
+    const nb = h('button', 'cl-btn small primary tb-newbtn', '+ New Tab');
+    nb.type = 'button'; nb.title = 'Start a new tab (this one keeps its changes)';
+    nb.addEventListener('click', async () => {
+      await keepChanges();
+      current = blankTab(); dirty = false; sel = { col: 0, row: 0 }; clearSel();
+      renderList(); renderEditor(true);
+    });
+    // + New Tab, and under it Insert Into Editor (this tab, at your cursor in the notes)
+    const ib = h('button', 'cl-btn small cl-insed');
+    ib.type = 'button';
+    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
+    ib.disabled = !current.cols.some((c) => !c.bar && c.c.some((v) => v));
+    ib.title = ib.disabled ? 'Write something in the tab first' : 'Put this tab in your notes, where your cursor was';
+    ib.addEventListener('click', insertIntoNotes);
+    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
+    top.append(name, acts, grp);
     right.appendChild(top);
 
     // tools for the grid
@@ -420,8 +435,11 @@
     grid.setAttribute('aria-label', 'Tab: click a spot and type a fret');
     grid.addEventListener('keydown', onKey);
     right.appendChild(grid);
+    analysis = h('div', 'tb-analysis');
+    right.appendChild(analysis);
     if (hist.id !== current.id) histReset();
     drawGrid();
+    analyze();
     if (focusName) { name.focus(); name.select(); } else grid.focus();
   }
   function changed(redraw) {
@@ -430,11 +448,99 @@
     histPush();
     if (redraw) drawGrid(); else updatePreview();
   }
-  function updatePreview() { if (saveBtn) saveBtn.disabled = !dirty; histButtons(); }
+  function updatePreview() { if (saveBtn) saveBtn.disabled = !dirty; histButtons(); analyze(); }
+
+  // ---------------------------------------------------------------------------
+  // What the tab is in: the likely key, the scales that hold all its notes, and the
+  // chords (those played as chords in the tab, and the ones that fit the key)
+  // ---------------------------------------------------------------------------
+  let analysis = null, anaT = 0;
+  const PC = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const prettyN = (n) => String(n).replace(/#/g, '♯').replace(/([A-G])b/g, '$1♭');
+  const MAJ_P = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const MIN_P = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  function analyze() {
+    clearTimeout(anaT);
+    anaT = setTimeout(analyzeNow, 150);
+  }
+  function analyzeNow() {
+    if (!analysis || !current) return;
+    analysis.textContent = '';
+    const n = current.strings.length, t = C.getTuning(), capo = C.getCapo();
+    if (t.length !== n) return;
+    const w = new Array(12).fill(0);
+    let first = null, last = null;
+    const shapes = new Map();
+    current.cols.forEach((col) => {
+      if (col.bar) return;
+      const frets = new Array(n).fill(-1);
+      col.c.forEach((v, r) => {
+        const m = /^\(?(\d{1,2})/.exec(String(v || ''));
+        if (!m) return;
+        const f = +m[1], s2 = n - 1 - r;                 // rows: thinnest string first
+        frets[s2] = f;
+        const pc = (t[s2] + capo + f) % 12;
+        w[pc] += 1;
+        if (first == null) first = pc;
+        last = pc;
+      });
+      if (frets.filter((f) => f >= 0).length >= 3 && C.namesFor) {
+        const nm = C.namesFor(frets, 1)[0];
+        if (nm) shapes.set(nm, (shapes.get(nm) || 0) + 1);
+      }
+    });
+    const used = w.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+    if (used.length < 2) { analysis.appendChild(h('span', 'tb-ana-none', 'Add some notes: it suggests the key, scales and chords they fit.')); return; }
+    // Key: how well the notes match each major and minor key's profile
+    const corr = (prof, r) => {
+      const xs = w, ys = prof.map((_, i) => prof[(i - r + 12) % 12]);
+      const mx = xs.reduce((a, b) => a + b) / 12, my = ys.reduce((a, b) => a + b) / 12;
+      let num = 0, dx = 0, dy = 0;
+      for (let i = 0; i < 12; i++) { num += (xs[i] - mx) * (ys[i] - my); dx += (xs[i] - mx) ** 2; dy += (ys[i] - my) ** 2; }
+      return num / Math.sqrt(dx * dy || 1);
+    };
+    const keys = [];
+    for (let r = 0; r < 12; r++) {
+      keys.push({ name: `${PC[r]} major`, r, minor: false, score: corr(MAJ_P, r) + (r === last ? 0.05 : 0) + (r === first ? 0.03 : 0) });
+      keys.push({ name: `${PC[(r + 9) % 12]} minor`, r: (r + 9) % 12, minor: true, score: corr(MIN_P, (r + 9) % 12) + ((r + 9) % 12 === last ? 0.05 : 0) + ((r + 9) % 12 === first ? 0.03 : 0) });
+    }
+    keys.sort((a, b) => b.score - a.score);
+    const key = keys[0];
+    // Scales holding every note, the key's own first, then the fewest extra notes
+    const SC = (window.FretScales && window.FretScales.SCALES) || [];
+    const fits = [];
+    for (let r = 0; r < 12; r++) for (const sc of SC) {
+      if (sc.id === 'chromatic' || sc.group === 'Modes' && sc.id === 'ionian' || sc.id === 'aeolian') continue;
+      const set = new Set(sc.iv.map((x) => (r + x) % 12));
+      if (!used.every((pc) => set.has(pc))) continue;
+      const extra = sc.iv.length - used.length;
+      const home = r === key.r ? 0 : r === last ? 1 : 2;
+      const grp = { 'Major & Minor': 0, Modes: 1, 'Pentatonic & Blues': 1 }[sc.group] ?? 3;
+      const fitsKey = r !== key.r || (key.minor ? sc.iv.includes(3) && !sc.iv.includes(4) : sc.iv.includes(4) && !sc.iv.includes(3));
+      fits.push({ name: `${PC[r]} ${sc.name}`, rank: home * 10 + extra * 0.5 + grp + (fitsKey ? 0 : 2) });
+    }
+    fits.sort((a, b) => a.rank - b.rank);
+    // Chords that fit the key (its triads), and those played in the tab
+    const MAJ = [0, 2, 4, 5, 7, 9, 11], NMIN = [0, 2, 3, 5, 7, 8, 10];
+    const QM = ['', 'm', 'm', '', '', 'm', 'dim'], QN = ['m', 'dim', '', 'm', 'm', '', ''];
+    const scale = key.minor ? NMIN : MAJ, qual = key.minor ? QN : QM;
+    const diat = scale.map((x, k) => PC[(key.r + x) % 12] + qual[k]);
+    const row = (label, text, title) => { const d = h('div', 'tb-ana-row'); d.append(h('span', 'tb-ana-lbl', label)); const v = h('span', 'tb-ana-val'); if (Array.isArray(text)) text.forEach((x) => v.appendChild(x)); else v.textContent = text; if (title) d.title = title; d.appendChild(v); analysis.appendChild(d); };
+    const chip = (txt, cls = '') => h('span', `tb-ana-chip ${cls}`, txt);
+    analysis.appendChild(h('div', 'tb-ana-title', 'This tab fits'));
+    row('Key', [chip(prettyN(key.name), 'main'), ...keys.slice(1, 3).map((k) => chip(`or ${prettyN(k.name)}`))], 'From which notes are played and how often, and the first and last notes');
+    row('Notes', used.map((pc) => prettyN(PC[pc])).join(' '));
+    row('Scales', fits.length ? fits.slice(0, 5).map((f, k) => chip(prettyN(f.name), k === 0 ? 'main' : '')) : 'None in the library holds all of these notes');
+    if (shapes.size) row('Played', [...shapes.keys()].slice(0, 8).map((nm) => chip(prettyN(nm))), 'Chords played as chords (3 or more strings at once) in the tab');
+    row('Chords', diat.map((nm, k) => chip(`${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][k]} ${prettyN(nm)}`)), `The chords of ${prettyN(key.name)}: these go with the tab`);
+  }
 
   // The grid, wrapped into rows of whole bars that fit the window.
   const CELL_W = 16, BAR_W = 8, LABEL_W = 16;
   function drawGrid() {
+    analyze();
+    const ib = right.querySelector('.cl-insed');
+    if (ib) ib.disabled = !current.cols.some((c) => !c.bar && c.c.some((v) => v));
     grid.textContent = '';
     const n = current.strings.length;
     const capo = C.getCapo();
@@ -618,6 +724,7 @@
     const i = tabs.findIndex((t) => t.id === clean.id);
     if (i >= 0) tabs[i] = clean; else tabs.push(clean);
     await persist();
+    window.dispatchEvent(new Event('mygc:song-saved'));
     if (quiet === true) { dirty = false; return; }
     edit(clean);
     renderList(); renderEditor();
@@ -654,7 +761,7 @@
     E.toast('Tab Inserted');
     if (dirty) { overlay.hidden = false; }      // unsaved changes: stay so you can save
   }
-  // Edit ▸ Insert Tab and the right-click menu: a saved tab at the cursor.
+  // Edit ▸ Insert ▸ Tab and the right-click menu: a saved tab at the cursor.
   async function insertSaved(id, range) {
     await load();
     const t = tabs.find((x) => x.id === id);

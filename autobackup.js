@@ -84,6 +84,7 @@
     const t = new Date();
     const name = `${FOLDER}/${BASE} ${today}${smaller ? ` ${pad(t.getHours())}${pad(t.getMinutes())}` : ''}.json`;
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    busyQuiet = true;
     const quiet = await hideBubble(true);
     let id;
     try {
@@ -91,11 +92,15 @@
       await finished(id);
     } finally {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      if (quiet) await hideBubble(false);
+      // Chrome shows "download complete" a moment after the file is written: keep its
+      // bubble switched off until well after that, so the backup stays silent.
+      busyQuiet = false;
+      if (quiet) setTimeout(() => { if (!busyQuiet) hideBubble(false); }, 6000);
     }
     await tidyUp(id);
     return name;
   }
+  let busyQuiet = false;
   // Don't flash Chrome's download bubble for every auto backup (needs downloads.ui).
   async function hideBubble(hide) {
     if (!chrome.downloads.setUiOptions) return false;

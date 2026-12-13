@@ -693,11 +693,9 @@
     });
     baseline = snapshot();
     render();
-    if (!quiet) E.toast('Saved');
+    // (no message: the Save button now says Saved)
   }
   $('vdSave').addEventListener('click', () => { saveAll().catch((e) => E.toast(e.message, true)); });
-  const hintClosed = new Set();      // videos whose hint you closed (this session)
-  $('vdHintClose').addEventListener('click', () => { hintClosed.add(E.getVideo()); renderVideos(); });
   // Loop row Save: saves everything, then offers the loop's name for renaming (Enter renames, Esc keeps it).
   $('lpSave').addEventListener('click', async () => {
     if (!validLoop()) return;
@@ -710,6 +708,9 @@
   // after you stop), with no questions when you leave it. A video that was
   // never saved shows a quiet hint to Save; leaving it lets its changes go.
   const isSaved = () => { const id = E.getVideo(); return !!(id && videos[id]); };
+  // Saving anything for this song (a note, a link, a tab, a strum pattern) saves the video
+  // too, if it hasn't been saved yet.
+  window.addEventListener('mygc:song-saved', () => { if (E.getVideo() && !isSaved()) saveAll().catch(() => {}); });
   let autoTimer = 0;
   function autoSaveSoon() {
     clearTimeout(autoTimer);
@@ -757,10 +758,6 @@
     $('vdSave').title = saved ? 'Saved automatically as you go' : 'Save this video (notes, loops, metronome)';
     // The loop row's Save makes a new loop (or keeps changes to an older one).
     $('lpSave').disabled = !id || !validLoop() || (saved && !!selected() && !isDirty());
-    // New video: a quiet hint, until it's saved or you close the hint.
-    $('vdHint').hidden = !id || saved || hintClosed.has(id);
-    // Something changed and isn't saved yet: the hint turns a soft yellow.
-    $('vdHint').classList.toggle('changed', !saved && dirty);
   }
 
   E.builders.videoMenu = (menu) => {

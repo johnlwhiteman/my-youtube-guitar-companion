@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Allow the microphone · My YouTube Guitar Companion</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="micperm.css">
+</head>
+<body>
+  <main class="mp">
+    <header class="mp-head">
+      <img src="icons/icon48.png" alt="" width="40" height="40">
+      <div>
+        <h1>Let the Mic Tuner hear you</h1>
+        <p class="mp-lead">The Mic Tuner listens to your microphone to tell how in tune each string is. The sound stays on your computer: it isn’t recorded or sent anywhere.</p>
+      </div>
+    </header>
+
+    <section class="mp-card" id="stepAsk">
+      <div class="mp-state" id="state"></div>
+      <button class="mp-btn" id="allowBtn" type="button">Allow Microphone</button>
+      <p class="mp-small" id="askHint">Chrome will ask: <b>“Guitar Companion wants to use your microphone”</b>. Choose <b>Allow</b> (or <b>Allow on every visit</b>).</p>
+    </section>
+
+    <section class="mp-card" id="stepDevices" hidden>
+      <h2>Microphones and inputs Chrome can use</h2>
+      <p class="mp-small">Play or speak: the one that moves is the one that hears you. Click <b>Use This</b> to pick it for the Mic Tuner.</p>
+      <ul class="mp-devs" id="devs"></ul>
+      <p class="mp-small mp-done" id="done" hidden>Done. You can close this tab and press <b>Listen</b> in the Mic Tuner.</p>
+      <div class="mp-row"><button class="mp-btn ghost" id="closeBtn" type="button">Close This Tab</button></div>
+    </section>
+
+    <section class="mp-card mp-help" id="stepBlocked" hidden>
+      <h2>The microphone is blocked</h2>
+      <p>Chrome remembers that the microphone was blocked for the companion, so it won’t ask again. Turn it back on:</p>
+      <ol>
+        <li>Click <b>Open Chrome’s Settings For The Companion</b> below (or the <b>icon at the left of the address bar</b> on this tab).</li>
+        <li>Next to <b>Microphone</b>, choose <b>Allow</b>.</li>
+        <li>Come back to this tab: it notices by itself (or press <b>Try Again</b>).</li>
+      </ol>
+      <div class="mp-row">
+        <button class="mp-btn" id="settingsBtn" type="button">Open Chrome’s Settings For The Companion</button>
+        <button class="mp-btn ghost" id="retryBtn" type="button">Try Again</button>
+      </div>
+    </section>
+
+    <section class="mp-card mp-help" id="stepSystem" hidden>
+      <h2>Chrome is allowed, but no sound gets through</h2>
+      <p id="sysWhy"></p>
+      <ul>
+        <li><b>Windows:</b> Settings ▸ Privacy &amp; security ▸ Microphone: turn on <b>Microphone access</b>, <b>Let apps access your microphone</b> and <b>Let desktop apps access your microphone</b>. In Settings ▸ System ▸ Sound, make sure the input isn’t disabled.</li>
+        <li><b>Mac:</b> System Settings ▸ Privacy &amp; Security ▸ Microphone: turn on <b>Google Chrome</b>, then quit and reopen Chrome.</li>
+        <li>Another program can hold an input for itself (an audio interface in exclusive mode, a DAW, Audacity while recording). Stop recording there, or turn off “exclusive mode” in the input’s Windows sound properties.</li>
+        <li>A USB input or interface plugged in after Chrome started sometimes only shows up after you unplug it and plug it in again.</li>
+      </ul>
+      <div class="mp-row"><button class="mp-btn ghost" id="retry2Btn" type="button">Try Again</button></div>
+    </section>
+  </main>
+  <script src="micperm.js"></script>
+</body>
+</html>

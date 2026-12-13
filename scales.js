@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Tools ▸ Scale Editor — a library of scales on the fretboard.
+/* My YouTube Guitar Companion · Tools ▸ Scales Editor — a library of scales on the fretboard.
  *
  * Left: Find A Scale, All · Library · Mine, every scale grouped.
  * Right: Root, Instrument, Tuning, Position (whole neck or one box), Labels;
@@ -46,6 +46,16 @@
     { id: 'chromatic', name: 'Chromatic', group: 'More Scales', iv: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
   ];
   const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  // What each mode sounds like (shown with the mode)
+  const MODE_INFO = {
+    ionian: 'The major scale: bright and settled.',
+    dorian: 'Minor with a raised 6th: minor but hopeful, jazzy and funky (“Oye Como Va”, “Scarborough Fair”).',
+    phrygian: 'Minor with a ♭2: dark, Spanish and flamenco-like, heavy metal riffs.',
+    lydian: 'Major with a ♯4: dreamy, floating, film-music magic.',
+    mixolydian: 'Major with a ♭7: bluesy, rock and roll, folk (“Norwegian Wood”).',
+    aeolian: 'The natural minor scale: sad, serious.',
+    locrian: 'A ♭2 and a ♭5: tense and unstable, rarely the home of a song.',
+  };
   const DEG = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
   const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
   const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
@@ -121,40 +131,51 @@
    */
   function board(o) {
     const t = o.tuning, n = t.length, pal = o.pal;
+    const vert = !!o.vertical, flip = !!o.flip;          // flip: the low string on top (or on the right, upright)
     const box = o.from > 0 || o.to <= 6;
-    const fw = box ? 46 : 38, sg = box ? 22 : 19, r = box ? 9.5 : 8.3;
-    const openW = o.from === 0 ? 26 : 0, left = 26, titleH = o.title ? 24 : 0, top = titleH + 12;
+    const fw = box ? 46 : (vert ? 34 : 38), sg = box ? 22 : (vert ? 22 : 19), r = box ? 9.5 : 8.3;
+    const openW = o.from === 0 ? 26 : 0, titleH = o.title ? 24 : 0;
     const start = o.from === 0 ? 1 : o.from;
     const cols = o.to - start + 1;
-    const nutX = left + openW;
-    const W = nutX + cols * fw + 12, H = top + (n - 1) * sg + 26;
+    // "along" runs down the neck (nut → body), "across" over the strings
+    const names0 = 26, nutA = names0 + openW, endA = nutA + cols * fw;
+    const a0 = vert ? titleH + 4 : 0;                     // along starts here
+    const c0 = vert ? 30 : titleH + 12;                   // the first string's across
+    const cEnd = c0 + (n - 1) * sg;
+    const W = vert ? cEnd + 18 : endA + 12, H = vert ? a0 + endA + 10 : cEnd + 26;
+    const pt = (a, c) => (vert ? [c, a0 + a] : [a, c]);
     const svg = sv('svg', { xmlns: SVGNS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'sc-board', style: `width:${W}px;height:${H}px` });
     if (pal.bg !== 'none') sv('rect', { x: 0, y: 0, width: W, height: H, fill: pal.bg }, svg);
     if (o.title) { const tx = sv('text', { x: 6, y: 16, fill: pal.title, 'font-family': FONT, 'font-size': 13, 'font-weight': 700 }, svg); tx.textContent = o.title; }
-    const yOf = (i) => top + (n - 1 - i) * sg;
-    const xOf = (f) => (f === 0 ? left + openW / 2 : nutX + (f - start + 0.5) * fw);
-    const midY = top + ((n - 1) * sg) / 2;
+    // across of string i: horizontal puts the low string at the bottom, upright on the left (flip swaps)
+    const rank = (i) => (vert ? (flip ? n - 1 - i : i) : (flip ? i : n - 1 - i));
+    const cOf = (i) => c0 + rank(i) * sg;
+    const aOf = (f) => (f === 0 ? names0 + openW / 2 : nutA + (f - start + 0.5) * fw);
+    const midC = c0 + ((n - 1) * sg) / 2;
+    const dot = (a, c, rr, fill) => { const [x, y] = pt(a, c); return sv('circle', { cx: x, cy: y, r: rr, fill }, svg); };
+    const line = (a1, c1, a2, c2, attrs) => { const [x1, y1] = pt(a1, c1), [x2, y2] = pt(a2, c2); return sv('line', { x1, y1, x2, y2, ...attrs }, svg); };
+    const text = (a, c, str, attrs) => { const [x, y] = pt(a, c); const tx = sv('text', { x, y, 'font-family': FONT, 'text-anchor': 'middle', ...attrs }, svg); tx.textContent = str; return tx; };
     // inlays
     for (let f = start; f <= o.to; f++) {
-      if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) sv('circle', { cx: xOf(f), cy: midY, r: 5, fill: pal.inlay }, svg);
-      if (f === 12 || f === 24) { sv('circle', { cx: xOf(f), cy: midY - sg, r: 5, fill: pal.inlay }, svg); sv('circle', { cx: xOf(f), cy: midY + sg, r: 5, fill: pal.inlay }, svg); }
+      if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) dot(aOf(f), midC, 5, pal.inlay);
+      if (f === 12 || f === 24) { dot(aOf(f), midC - sg, 5, pal.inlay); dot(aOf(f), midC + sg, 5, pal.inlay); }
     }
     // strings and frets
-    for (let i = 0; i < n; i++) sv('line', { x1: o.from === 0 ? left + 4 : nutX, y1: yOf(i), x2: nutX + cols * fw, y2: yOf(i), stroke: pal.line, 'stroke-width': 1 + (i < n / 2 ? 0.6 : 0) }, svg);
+    for (let i = 0; i < n; i++) line(o.from === 0 ? names0 + 4 : nutA, cOf(i), endA, cOf(i), { stroke: pal.line, 'stroke-width': 1 + (i < n / 2 ? 0.6 : 0) });
     for (let k = 0; k <= cols; k++) {
-      const x = nutX + k * fw;
+      const a = nutA + k * fw;
       const nut = k === 0 && o.from === 0;
-      sv('line', { x1: x, y1: top - (nut ? 1 : 0), x2: x, y2: yOf(0) + (nut ? 1 : 0), stroke: nut ? (o.capo ? pal.capo : pal.nut) : pal.line, 'stroke-width': nut ? 4.5 : 1.2, 'stroke-linecap': nut && o.capo ? 'round' : 'butt' }, svg);
+      line(a, c0 - (nut ? 1 : 0), a, cEnd + (nut ? 1 : 0), { stroke: nut ? (o.capo ? pal.capo : pal.nut) : pal.line, 'stroke-width': nut ? 4.5 : 1.2, 'stroke-linecap': nut && o.capo ? 'round' : 'butt' });
     }
-    // string names, fret numbers
+    // string names (before the nut), fret numbers (under the neck, or to its left upright)
     const names = C.stringNames(t);
-    for (let i = 0; i < n; i++) { const tx = sv('text', { x: 4, y: yOf(i) + 3.5, fill: pal.text, 'font-family': FONT, 'font-size': 9.5, 'font-weight': 600 }, svg); tx.textContent = names[i] || ''; }
+    for (let i = 0; i < n; i++) text(vert ? 12 : 11, cOf(i) + (vert ? 0 : 3.5), names[i] || '', { fill: pal.text, 'font-size': 9.5, 'font-weight': 600 });
+    const numAt = (a, str, attrs) => (vert ? text(a + 3.5, 13, str, attrs) : text(a, H - 6, str, attrs));
     for (let f = start; f <= o.to; f++) {
       if (!box && ![3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(f)) continue;
-      const tx = sv('text', { x: xOf(f), y: H - 6, fill: pal.text, 'font-family': FONT, 'font-size': 10, 'text-anchor': 'middle' }, svg);
-      tx.textContent = String(f + (o.capo || 0));
+      numAt(aOf(f), String(f + (o.capo || 0)), { fill: pal.text, 'font-size': 10 });
     }
-    if (o.capo && o.from === 0) { const tx = sv('text', { x: nutX, y: H - 6, fill: pal.capo, 'font-family': FONT, 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, svg); tx.textContent = `Capo ${o.capo}`; }
+    if (o.capo && o.from === 0) numAt(nutA, vert ? `C${o.capo}` : `Capo ${o.capo}`, { fill: pal.capo, 'font-size': 9.5, 'font-weight': 700 });
     // notes
     const set = new Set(o.iv);
     const only = o.only ? new Set(o.only.map(([i, f]) => `${i}:${f}`)) : null;
@@ -164,7 +185,7 @@
         if (only && !only.has(`${i}:${f}`)) continue;
         const pc = ((t[i] + f) % 12 + 12) % 12;
         const d = (pc - o.rootPc + 12) % 12;
-        const x = xOf(f), y = yOf(i);
+        const [x, y] = pt(aOf(f), cOf(i));
         if (set.has(d)) {
           sv('circle', { cx: x, cy: y, r, fill: d === 0 ? pal.red : pal.blue }, svg);
           const label = o.labels === 'notes' ? pretty(o.names[pc] || '') : o.labels === 'degrees' ? o.degs[d] : '';
@@ -173,7 +194,11 @@
             tx.textContent = label;
           }
         } else if (o.editable) sv('circle', { cx: x, cy: y, r: 3, fill: pal.off }, svg);
-        if (o.editable) sv('rect', { x: x - fw / 2 + 1, y: y - sg / 2, width: (f === 0 ? openW : fw) - 2, height: sg, fill: 'transparent', 'data-pc': pc, class: 'sc-hit' }, svg);
+        if (o.editable) {
+          const wa = (f === 0 ? openW : fw) - 2;
+          sv('rect', vert ? { x: x - sg / 2, y: y - fw / 2 + 1, width: sg, height: wa } : { x: x - fw / 2 + 1, y: y - sg / 2, width: wa, height: sg }, svg).setAttribute('class', 'sc-hit');
+          svg.lastChild.setAttribute('fill', 'transparent'); svg.lastChild.setAttribute('data-pc', pc);
+        }
       }
     }
     return svg;
@@ -251,9 +276,9 @@
   const overlay = h('div', 'cl-overlay sc-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Scale Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Scales Editor">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Scale Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Scales Editor</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -276,6 +301,10 @@
   const search = $o('.cl-search'), results = $o('.cl-results'), setup = $o('.cl-setup'), detail = $o('.cl-detail');
 
   let filter = 'all', root = 'A', selId = 'minpent', pos = 'all', labels = 'notes', ed = null;
+  // How the fretboard is drawn (remembered): vertical = upright, flip = the low string on top (or right)
+  const look = { vertical: false, flip: false };
+  E.store.get('scalesLook').then((r) => { if (r && r.scalesLook) Object.assign(look, r.scalesLook); }).catch(() => {});
+  const saveLook = () => E.store.set({ scalesLook: { vertical: look.vertical, flip: look.flip } }).catch(() => {});
   const editorEl = document.getElementById('editor');
   let caret = null;
 
@@ -358,7 +387,30 @@
     const posSel = L.select('Position', [['all', 'Whole Neck'], ...ps.map((p, k) => [String(k), `Position ${k + 1} (Frets ${p.from}–${p.to})`])], String(pos), (v) => { pos = v === 'all' ? 'all' : +v; show(); });
     posSel.disabled = !!ed;
     const labSel = L.select('Labels', [['notes', 'Note Names'], ['degrees', 'Intervals'], ['none', 'No Labels']], labels, (v) => { labels = v; show(); });
-    row.append(h('span', 'cl-lbl', 'Root'), rootSel, posSel, labSel);
+    // The fretboard: across (Horizontal) or upright (Vertical), and which side the low string is on
+    const orient = L.select('Fretboard', [['h', 'Horizontal'], ['v', 'Vertical']], look.vertical ? 'v' : 'h', (v) => { look.vertical = v === 'v'; saveLook(); show(); });
+    const flipBtn = h('button', 'cl-btn small sc-flip');
+    flipBtn.type = 'button';
+    const low = C.stringNames()[0] || 'E';
+    const where = look.vertical ? (look.flip ? 'Right' : 'Left') : (look.flip ? 'Top' : 'Bottom');
+    flipBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="${look.vertical ? 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4' : 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4'}"/></svg><span>Low ${pretty(low)}: ${where}</span>`;
+    flipBtn.title = `Flip the fretboard: the low ${pretty(low)} string on the ${look.vertical ? (look.flip ? 'left' : 'right') : (look.flip ? 'bottom' : 'top')} instead`;
+    flipBtn.addEventListener('click', () => { look.flip = !look.flip; saveLook(); show(); });
+    const nb = h('button', 'cl-btn small primary cl-newchord', '+ New Scale');
+    nb.type = 'button';
+    nb.title = 'Make a scale of your own: pick its notes, and it tells you which scale (or mode) they make';
+    nb.disabled = !!ed;
+    nb.addEventListener('click', () => { ed = { id: null, from: null, fromName: '', name: '', iv: new Set([0]), isNew: true, named: false }; show(); });
+    // + New Scale, and under it Insert Into Editor (the scale shown, as a picture, at your cursor)
+    const ib = h('button', 'cl-btn small cl-insed');
+    ib.type = 'button';
+    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
+    const cur = findScale(selId);
+    ib.disabled = !!ed || !cur;
+    ib.title = cur && !ed ? `Put ${fullName(cur)} in your notes (a picture of the fretboard), where your cursor was` : 'Pick a scale first';
+    ib.addEventListener('click', () => { const sc = findScale(selId); if (sc) insertImage(sc); });
+    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
+    row.append(h('span', 'cl-lbl', 'Root'), rootSel, posSel, labSel, orient, flipBtn, h('span', 'cl-grow'), grp);
     setup.appendChild(row);
   }
   window.addEventListener('mygc:tuning-changed', () => { if (!overlay.hidden) { renderSetup(); show(); } });
@@ -372,6 +424,7 @@
     return board({
       tuning: t, rootPc: rpc, iv, from: p ? p.from : 0, to: p ? p.to : 15, only: p ? p.notes : null, labels, capo, pal, title,
       names: spell(root, iv), degs: Object.fromEntries(iv.map((x, i) => [x, degrees(iv)[i]])), editable: !!ed,
+      vertical: look.vertical, flip: look.flip,
     });
   }
 
@@ -388,6 +441,7 @@
     detail.appendChild(head);
     const nm = spell(root, s.iv), rpc = pcOf(root);
     detail.appendChild(h('div', 'cl-sub', `Notes: ${s.iv.map((x) => pretty(nm[(rpc + x) % 12])).join(' ')}    Formula: ${degrees(s.iv).join(' ')}`));
+    detail.appendChild(modesRow(s));
     const wrap = h('div', 'sc-boardwrap');
     wrap.appendChild(view(s, s.iv, isDark() ? PAL.dark : { ...PAL.light, bg: 'none' }, false));
     detail.appendChild(wrap);
@@ -398,6 +452,60 @@
       detail.appendChild(h('div', 'cl-hint', `Tab · Position ${k + 1}${pos === 'all' ? ' (choose a Position to change it)' : ''}`));
       detail.appendChild(h('pre', 'tb-preview', window.FretTabs.toRows(scaleTab(t, p, ''), 64).join('\n')));
     }
+  }
+
+  // The scale's modes: the same notes, starting on each one in turn (C major → D Dorian,
+  // E Phrygian …). The row stays the one you started from (so you can go back to it), and
+  // a mode keeps the same part of the neck (the position nearest the one you were on).
+  let modeBase = null;           // { id, root }: the scale the modes row belongs to
+  const rot = (iv, d) => iv.map((x) => (x - d + 12) % 12).sort((a, b) => a - b);
+  function modesOf(base) {
+    const b = findScale(base.id);
+    if (!b || b.iv.length < 5 || b.iv.length > 8) return [];
+    const rpc = pcOf(base.root), nm = spell(base.root, b.iv);
+    const out = [];
+    b.iv.forEach((d, k) => {
+      const r2 = rot(b.iv, d);
+      const match = k === 0 ? b : (SCALES.find((x) => x.group === 'Modes' && x.iv.join() === r2.join()) || SCALES.find((x) => x.iv.join() === r2.join()));
+      if (!match) return;
+      const pc = (rpc + d) % 12;
+      out.push({ id: match.id, name: match.name, root: ROOTS[pc], label: `${pretty(nm[pc] || SHARPS[pc])} ${match.name}` });
+    });
+    return out;
+  }
+  function modesRow(s) {
+    const row = h('div', 'sc-modes');
+    // Keep the row of the scale you started from while you move between its modes
+    let list = modeBase ? modesOf(modeBase) : [];
+    if (!list.some((m) => m.id === s.id && m.root === root)) { modeBase = { id: s.id, root }; list = modesOf(modeBase); }
+    if (list.length < 2) return row;
+    row.appendChild(h('span', 'sc-modes-lbl', 'Modes'));
+    list.forEach((m, k) => {
+      const on = m.id === s.id && m.root === root;
+      const b = h('button', `sc-mode${on ? ' on' : ''}${k === 0 ? ' home' : ''}`, m.label);
+      b.type = 'button';
+      if (MODE_INFO[m.id]) b.title = MODE_INFO[m.id];
+      if (k === 0) b.title = `Back to ${m.label}, where you started`;
+      if (!on) b.addEventListener('click', () => goMode(m));
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function goMode(m) {
+    // the same part of the neck: the new position whose frets are nearest the current one
+    let keep = 'all';
+    if (pos !== 'all') {
+      const t = C.getTuning();
+      const cur = positions(t, pcOf(root), (findScale(selId) || SCALES[0]).iv)[pos];
+      const next = positions(t, pcOf(m.root), findScale(m.id).iv);
+      if (cur && next.length) {
+        let best = 0, bd = Infinity;
+        next.forEach((p, k) => { const d = Math.abs(p.from - cur.from) + Math.abs(p.to - cur.to) * 0.5; if (d < bd) { bd = d; best = k; } });
+        keep = best;
+      }
+    }
+    root = m.root; selId = m.id; pos = keep;
+    renderSetup(); renderResults(); show();
   }
 
   function actions(s) {
@@ -455,19 +563,21 @@
   }
   function drawEditor() {
     const head = h('div', 'cl-chordhead');
-    head.appendChild(h('span', 'cl-chordname', ed.id ? 'Edit Custom Scale' : `Customize ${ed.fromName}`));
+    head.appendChild(h('span', 'cl-chordname', ed.isNew ? 'Create A New Scale' : ed.id ? 'Edit Custom Scale' : `Customize ${ed.fromName}`));
     detail.appendChild(head);
-    detail.appendChild(h('div', 'cl-sub', ed.id ? 'Note: Changes are saved to this custom scale.' : 'Note: The original scale will not be overwritten.'));
+    detail.appendChild(h('div', 'cl-sub', ed.isNew ? 'Pick the notes (on the buttons or the fretboard), from the Root above: it says which scale they make as you go.' : ed.id ? 'Note: Changes are saved to this custom scale.' : 'Note: The original scale will not be overwritten.'));
     const nameRow = h('div', 'cl-namerow');
     const input = h('input', 'cl-name sc-name');
     input.maxLength = 30; input.spellcheck = false; input.value = ed.name;
     input.title = 'Scale Name'; input.setAttribute('aria-label', 'Scale Name');
-    input.addEventListener('input', () => { ed.name = input.value; });
+    input.placeholder = 'Name';
+    input.addEventListener('input', () => { ed.name = input.value; ed.named = !!input.value.trim(); });
     nameRow.appendChild(input);
     detail.appendChild(nameRow);
     const chips = h('div', 'sc-chips');
     const wrap = h('div', 'sc-boardwrap');
     const info = h('div', 'cl-sub');
+    const guess = h('div', 'sc-guess');
     const toggle = (d) => { if (d === 0) return; if (ed.iv.has(d)) ed.iv.delete(d); else ed.iv.add(d); refresh(); };
     function refresh() {
       const iv = [...ed.iv].sort((a, b) => a - b);
@@ -489,8 +599,20 @@
       wrap.appendChild(svg);
       const nm = spell(root, iv), rpc = pcOf(root);
       info.textContent = `Notes: ${iv.map((x) => pretty(nm[(rpc + x) % 12])).join(' ')}    Formula: ${degrees(iv).join(' ')}`;
+      // Which scale is it?
+      const g = guessScale(rpc, iv);
+      guess.textContent = '';
+      if (iv.length < 2) guess.appendChild(h('span', 'sc-guess-none', 'Add some notes: it names the scale as you go.'));
+      else {
+        guess.appendChild(h('span', 'cl-ident-lbl', 'Scale'));
+        guess.appendChild(h('b', null, g.exact ? `${pretty(root)} ${g.exact.name}` : 'Not one in the library'));
+        guess.appendChild(h('span', `cl-ident-badge ${g.exact ? 'have' : 'new'}`, g.exact ? '(already in library)' : 'New'));
+        if (g.same.length) guess.appendChild(h('div', 'sc-guess-also', `Same notes as: ${g.same.slice(0, 4).join(', ')}`));
+        if (!g.exact && g.near.length) guess.appendChild(h('div', 'sc-guess-also', `Close to: ${g.near.slice(0, 3).join(', ')}`));
+        if (ed.isNew && !ed.named) { ed.name = g.exact ? `My ${g.exact.name}`.slice(0, 30) : 'My Scale'; input.value = ed.name; }
+      }
     }
-    detail.append(chips, info, wrap, h('div', 'cl-hint', 'Click the interval buttons or a spot on the fretboard to add or remove that note.'));
+    detail.append(chips, info, guess, wrap, h('div', 'cl-hint', 'Click the interval buttons or a spot on the fretboard to add or remove that note.'));
     const msg = h('div', 'cl-warn');
     const acts = h('div', 'cl-actions');
     const save = h('button', 'cl-btn primary', 'Save');
@@ -507,13 +629,43 @@
     });
     const cancel = h('button', 'cl-btn', 'Cancel');
     cancel.addEventListener('click', () => { ed = null; show(); });
-    acts.append(save, cancel);
+    acts.append(cancel, save);
     detail.append(acts, msg);
     refresh();
     input.focus();
   }
 
+  // The notes you picked: the library scale they are (on this root), the scales with the same
+  // notes on another root (modes and relatives), and the nearest ones (one note different)
+  function guessScale(rpc, iv) {
+    const set = iv.join();
+    const exact = SCALES.find((x) => x.iv.join() === set) || null;
+    const same = [], near = [];
+    for (let d = 1; d < 12; d++) {
+      if (!iv.includes(d)) continue;
+      const r2 = rot(iv, d).join();
+      const m = SCALES.find((x) => x.iv.join() === r2);
+      if (m) same.push(`${pretty(ROOTS[(rpc + d) % 12])} ${m.name}`);
+    }
+    if (!exact) {
+      const have = new Set(iv);
+      SCALES.forEach((x) => {
+        const diff = x.iv.filter((v) => !have.has(v)).length + iv.filter((v) => !x.iv.includes(v)).length;
+        if (diff === 1) near.push(`${pretty(ROOTS[rpc])} ${x.name}`);
+      });
+    }
+    return { exact, same, near };
+  }
+
   const sbtn = document.getElementById('scaleEditorBtn');
   if (sbtn) sbtn.addEventListener('click', () => open());
-  window.FretScales = { open, close, cleanScale, SCALES };
+  /** Open with a scale (by id) on a root. */
+  async function openWith(id, r) {
+    await open();
+    if (findScale(id)) selId = id;
+    if (r && ROOTS.includes(r)) root = r;
+    ed = null; pos = 'all';
+    renderSetup(); renderResults(); show();
+  }
+  window.FretScales = { open, openWith, close, cleanScale, SCALES, MODE_INFO, spell, ROOTS };
 })();

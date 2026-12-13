@@ -1,11 +1,12 @@
-/* My YouTube Guitar Companion · Edit menu, Tools menu, and the right-click menu in the notes.
+/* My YouTube Guitar Companion · Edit menu items, the Section dropdown, View ▸ Chords/Tabs Only, and
+ * the right-click menu in the notes.
  *
- * Edit ▸ Insert Chord (opens the Chord Editor: click a chord to put it in)
- *        Insert Loop ▸ <this video's loops> · Insert Tab ▸ <this song's tabs>
- *        Insert Section ▸ Intro · Verse · Verse # · Chorus · Pre-Chorus · Bridge · Solo · Outro
- *        (also the Section dropdown on the formatting toolbar) · Renumber Verses
- * File ▸ Transformations ▸ Lowercase · Uppercase · Capitalize (selection, or everything)
- * Right-click in the notes: My YouTube Guitar Companion ▸ the same three (background.js builds it).
+ * Edit ▸ Insert ▸ Chord (opens the Chords Editor) · Loop ▸ · Tab ▸ · Strum ▸ · Chorus · Verse ▸ ·
+ *        Song Details · Section ▸ (editmenu.js puts them under an Insert heading)
+ * Edit ▸ Lines Between ▸ Lyrics: None/One/Two · Sections: None/One/Two/Three
+ * Edit ▸ Transformations ▸ Lowercase · Uppercase · Capitalize (selection, or everything)
+ * Section dropdown: the labels, [Chords], then the same Insert items, then Renumber Verses.
+ * Right-click in the notes: My YouTube Guitar Companion ▸ Insert Chord · Loop · Tab (background.js builds it).
  */
 (() => {
   'use strict';
@@ -257,18 +258,46 @@
   // The Section dropdown on the formatting toolbar (before the font).
   E.builders.sectionMenu = (menu) => {
     sectionItems(menu);
+    const g = document.createElement('div'); g.className = 'menu-group'; g.textContent = 'Insert'; g.setAttribute('role', 'presentation');
+    menu.append(g, ...insertEntries());
     menu.appendChild(E.sep());
     menu.appendChild(E.item({ html: '<span>Renumber Verses</span>', onPick: renumberVerses }));
   };
   const SECTION_ICON = '<svg viewBox="0 0 24 24"><path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5" /></svg>';
   const CASE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18l4.5-12L12 18M4.6 14h5.8"/><path d="M15 12.5a2.5 2.5 0 1 1 0 3.5M20 10v8"/></svg>';
 
-  E.builders.editMenu = (menu) => {
-    const ls = loops(), ts = tabs();
+  // The things you can put in the notes: Edit ▸ Insert, and the Section dropdown (under [Chords])
+  function insertEntries() {
+    const ls = loops(), ts = tabs(), ss = strums();
     const parts = songParts();
-    const r = caret();
-    // Lines Between Lyrics ▸ None / One / Two (section labels get one more)
-    // Select All: everything in your notes
+    const D = window.FretSongDetails;
+    const items = [
+      E.item({ html: `${ICON.chordEd}<span>Chord</span>`, onPick: insertChord }),
+      E.item({ html: `${ICON.scaleEd}<span>Scale</span>`, onPick: () => { E.closeMenus(); if (window.FretScales) window.FretScales.open(); } }),
+      E.item({
+        html: `${ICON.loop}<span>Loop</span>`, disabled: !ls.length,
+        sub: (m) => ls.forEach((l) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(l.name)}</span>`, hint: esc(l.range), onPick: () => insertLoop(l.id) }))),
+      }),
+      E.item({
+        html: `${ICON.tabEd}<span>Tab</span>`, disabled: !ts.length,
+        sub: (m) => ts.forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertTab(t.id) }))),
+      }),
+      E.item({
+        html: `${STRUM_ICON}<span>Strum</span>`, disabled: !ss.length,
+        sub: (m) => ss.forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertStrum(t.id) }))),
+      }),
+      E.item({ html: `${SECTION_ICON}<span>Chorus</span>`, disabled: !parts.chorus, onPick: () => insertPart(parts.chorus) }),
+      E.item({
+        html: `${SECTION_ICON}<span>Verse</span>`, disabled: !parts.verses.length,
+        sub: (m) => parts.verses.forEach((v) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(v.label.replace(/^[[(]\s*|\s*[\])]?\s*:?$/g, ''))}</span>`, onPick: () => insertPart(v) }))),
+      }),
+    ];
+    if (D && D.insert) items.push(E.item({ html: `${D.ICON || SECTION_ICON}<span>Song Details</span>`, onPick: D.insert }));
+    items.forEach((x) => { x.dataset.insert = '1'; });
+    return items;
+  }
+  E.builders.editMenu = (menu) => {
+    // (editmenu.js puts everything in order, under its headers)
     menu.append(E.item({
       html: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg><span>Select All</span>', hint: 'Ctrl+A',
       onPick: () => {
@@ -279,35 +308,15 @@
         const range = document.createRange(); range.selectNodeContents(ed);
         const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
       },
-    }), E.sep());
+    }));
+    menu.append(...insertEntries());
+    menu.append(E.item({ html: `${SECTION_ICON}<span>Section</span>`, sub: sectionItems }));
+    menu.lastElementChild.dataset.insert = '1';
+    menu.append(transformItem(), spacingItem(), E.item({ html: `${SECTION_ICON}<span>Renumber Verses</span>`, onPick: renumberVerses }));
     const FC = window.FretChords;
-    if (FC && FC.guessKey) menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess the Key</span>', onPick: showKey }));
-    menu.append(E.sep());
-    menu.append(
-      E.item({ html: `${ICON.chordEd}<span>Insert Chord</span>`, onPick: insertChord }),
-      E.item({
-        html: `${ICON.loop}<span>Insert Loop</span>`, disabled: !ls.length,
-        sub: (m) => ls.forEach((l) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(l.name)}</span>`, hint: esc(l.range), onPick: () => insertLoop(l.id) }))),
-      }),
-      E.item({
-        html: `${ICON.tabEd}<span>Insert Tab</span>`, disabled: !ts.length,
-        sub: (m) => ts.forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertTab(t.id) }))),
-      }),
-      E.item({
-        html: `${STRUM_ICON}<span>Insert Strum</span>`, disabled: !strums().length,
-        sub: (m) => strums().forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertStrum(t.id) }))),
-      }),
-      E.item({ html: `${SECTION_ICON}<span>Insert Section</span>`, sub: sectionItems }),
-      E.item({ html: `${SECTION_ICON}<span>Insert Chorus</span>`, disabled: !parts.chorus, hint: parts.chorus ? '' : 'Write the chorus first', onPick: () => insertPart(parts.chorus) }),
-      E.item({
-        html: `${SECTION_ICON}<span>Insert Verse</span>`, disabled: !parts.verses.length, hint: parts.verses.length ? '' : 'Write a verse first',
-        sub: (m) => parts.verses.forEach((v) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(v.label.replace(/^[[(]\s*|\s*[\])]?\s*:?$/g, ''))}</span>`, hint: `${v.blocks.length - 1} lines`, onPick: () => insertPart(v) }))),
-      }),
-      E.item({ html: `${SECTION_ICON}<span>Renumber Verses</span>`, onPick: renumberVerses }),
-      E.sep(),
-      transformItem(),
-    );
+    if (FC && FC.guessKey) { const none = !(FC.songChords && FC.songChords().length); menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess the Key</span>', hint: none ? 'Needs chords' : '', disabled: none, onPick: showKey })); }
   };
+
   // Edit ▸ Transformations ▸ Lowercase / Uppercase / Capitalize (the selection, or all of it)
   function transformItem() {
     const r = caret();
@@ -321,35 +330,51 @@
       ),
     });
   }
-  // View ▸ Lyrics Only · Lines Between Lyrics ▸ · Lines Between Sections ▸
+  // Edit ▸ Lines Between ▸ Lyrics: None / One / Two · Sections: None / One / Two / Three
+  function spacingItem() {
+    const words = ['None', 'One Line', 'Two Lines', 'Three Lines'];
+    const group = (m, text) => { const g = document.createElement('div'); g.className = 'menu-group'; g.textContent = text; g.setAttribute('role', 'presentation'); m.appendChild(g); };
+    return E.item({
+      html: `${GAP_ICON}<span>Lines Between</span>`,
+      sub: (m) => {
+        group(m, 'Lyrics');
+        [0, 1, 2].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.lyrics === n, onPick: () => setSpacing({ lyrics: n }) })));
+        group(m, 'Sections');
+        [0, 1, 2, 3].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.sections === n, onPick: () => setSpacing({ sections: n }) })));
+      },
+    });
+  }
+
+  // View ▸ Lyrics Only
   const GAP_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5h16M4 19h16"/><path d="M12 8v8M9.5 10.5L12 8l2.5 2.5M9.5 13.5L12 16l2.5-2.5"/></svg>';
   const prevView = E.builders.viewMenu;
   E.builders.viewMenu = (menu) => {
     if (prevView) prevView(menu);
     const FC = window.FretChords;
     const items = [E.sep()];
-    if (FC && FC.setLyricsOnly) items.push(E.item({
-      html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: FC.isLyricsOnly(),
-      onPick: () => { E.closeMenus(); const on = !FC.isLyricsOnly(); FC.setLyricsOnly(on); if (on) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). View ▸ Lyrics Only again shows them.'); },
-    }));
-    const words = ['None', 'One Line', 'Two Lines', 'Three Lines'];
-    items.push(E.item({
-      html: `${GAP_ICON}<span>Lines Between Lyrics</span>`,
-      sub: (m) => [0, 1, 2].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.lyrics === n, onPick: () => setSpacing({ lyrics: n }) }))),
-    }));
-    items.push(E.item({
-      html: `${GAP_ICON}<span>Lines Between Sections</span>`,
-      sub: (m) => [0, 1, 2, 3].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.sections === n, onPick: () => setSpacing({ sections: n }) }))),
-    }));
+    if (FC && FC.setLook) {
+      // Lyrics Only, and Chords Only / Tabs Only when the song has chords / tabs
+      const look = FC.getLook();
+      FC.classify();
+      const ed = document.getElementById('editor');
+      const hasChords = !!ed.querySelector('.fn-chordline, img.fn-chordpic');
+      const hasTabs = !!ed.querySelector('.fn-tab');
+      const hasLyrics = !!ed.querySelector('.fn-lyric');
+      const pick = (v, msg) => { E.closeMenus(); const on = look !== v; FC.setLook(on ? v : 'all'); if (on && msg) E.toast(msg); };
+      if (hasLyrics || look === 'lyrics') items.push(E.item({ html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: look === 'lyrics', onPick: () => pick('lyrics', 'Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). Pick it again to show them.') }));
+      if (hasChords || look === 'chords') items.push(E.item({ html: `${ICON.chordEd}<span>Chords Only</span>`, selected: look === 'chords', onPick: () => pick('chords', 'Chords only: the lyrics, tabs and strum patterns are hidden (not deleted). Pick it again to show them.') }));
+      if (hasTabs || look === 'tabs') items.push(E.item({ html: `${ICON.tabEd}<span>Tabs Only</span>`, selected: look === 'tabs', onPick: () => pick('tabs', 'Tabs only: everything but the tabs (and section labels) is hidden (not deleted). Pick it again to show it all.') }));
+    }
+
     // after Zoom (before the show/hide toggles)
     const zo = [...menu.children].find((x) => /Zoom Out/.test(x.textContent));
     if (zo) zo.after(...items); else menu.append(...items);
   };
   E.builders.toolsMenu = (menu) => {
     menu.append(
-      E.item({ html: `${ICON.chordEd}<span>Chord Editor</span>`, onPick: () => window.FretChordLib.open() }),
-      E.item({ html: `${ICON.scaleEd}<span>Scale Editor</span>`, onPick: () => window.FretScales.open() }),
-      E.item({ html: `${ICON.tabEd}<span>Tab Editor</span>`, onPick: () => window.FretTabs.open() }),
+      E.item({ html: `${ICON.chordEd}<span>Chords Editor</span>`, onPick: () => window.FretChordLib.open() }),
+      E.item({ html: `${ICON.scaleEd}<span>Scales Editor</span>`, onPick: () => window.FretScales.open() }),
+      E.item({ html: `${ICON.tabEd}<span>Tabs Editor</span>`, onPick: () => window.FretTabs.open() }),
     );
   };
 

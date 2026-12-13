@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Edit ▸ Insert Captions/Subtitles
+/* My YouTube Guitar Companion · Edit ▸ Insert ▸ Captions/Subtitles
  *
  * Reads the video's closed captions or subtitles (page-bridge.js gets them from
  * YouTube's player, content.js passes them along) and turns them into lyric
@@ -131,7 +131,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Edit ▸ Insert Captions/Subtitles (only on when the video has some)
+  // Edit ▸ Insert ▸ Captions/Subtitles (only on when the video has some)
   // ---------------------------------------------------------------------------
   // What we know about each video's captions: 'checking', 'yes' (with the lines) or 'no'.
   const known = new Map();
@@ -160,6 +160,14 @@
     if (k.state === 'unknown') known.delete(videoId); else known.set(videoId, k);
     return k;
   }
+  // A note that stays while the captions are being read
+  let note = null;
+  function working(on) {
+    if (on) {
+      if (!note) { note = document.createElement('div'); note.className = 'cap-note'; note.setAttribute('role', 'status'); note.innerHTML = '<span class="cap-spin"></span><span>Extracting subtitles/captions…</span>'; document.body.appendChild(note); }
+      note.hidden = false;
+    } else if (note) note.hidden = true;
+  }
   async function insertCaptions() {
     E.closeMenus();
     if (busy) return;
@@ -167,8 +175,13 @@
     if (!videoId) { E.toast(REASONS.novideo, true); return; }
     const where = E.caretRange();
     busy = true;
+    working(true);
+    const t0 = Date.now();
     let k;
-    try { k = known.get(videoId); if (!k || k.state === 'checking') { E.toast('Looking for captions…'); known.delete(videoId); k = await check(videoId); } } finally { busy = false; }
+    try { k = known.get(videoId); if (!k || k.state === 'checking') { known.delete(videoId); k = await check(videoId); } } finally {
+      await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));   // long enough to read
+      busy = false; working(false);
+    }
     if (E.getVideo() !== videoId) return;          // switched videos meanwhile
     if (!k || k.state !== 'yes') { E.toast(REASONS[k && k.reason] || REASONS.error, true); return; }
     // Section labels are short ([...] up to 40 characters), so the track's name goes in the message.
@@ -186,8 +199,8 @@
     const v = E.getVideo();
     const k = v ? known.get(v) : null;
     if (v && !k) check(v);                         // not asked yet: ask now, it's on next time
-    const hint = !v ? '' : !k || k.state === 'checking' ? 'Checking…' : k.state === 'no' ? 'None' : '';
-    const it = E.item({ html: `${ICON}<span>Insert Captions/Subtitles</span>`, hint, disabled: !(k && k.state === 'yes'), onPick: insertCaptions });
+    const hint = !v ? '' : busy ? 'Extracting…' : !k || k.state === 'checking' ? 'Checking…' : k.state === 'no' ? 'None' : '';
+    const it = E.item({ html: `${ICON}<span>Insert Captions/Subtitles</span>`, hint, disabled: busy || !(k && k.state === 'yes'), onPick: insertCaptions });
     it.title = k && k.state === 'yes' ? `Put this video's ${k.from} captions in your notes as lyric lines` : 'Only when the video has captions or subtitles';
     const strum = [...menu.children].find((x) => /Insert Strum/.test(x.textContent));
     if (strum && strum.nextSibling) menu.insertBefore(it, strum.nextSibling); else menu.appendChild(it);

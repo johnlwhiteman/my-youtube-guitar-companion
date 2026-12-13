@@ -294,7 +294,7 @@
   // Capo (per song). Chord names are the shapes you play, counted from the capo:
   // with Capo 2 a G shape sounds as A.
   let capo = 0;
-  // Time signature (per song): beats in a bar, as the Strum Editor counts them (6 and 12 are 6/8 and 12/8)
+  // Time signature (per song): beats in a bar, as the Strums Editor counts them (6 and 12 are 6/8 and 12/8)
   const TIME_SIGS = [[2, '2/4'], [3, '3/4'], [4, '4/4'], [6, '6/8'], [12, '12/8']];
   let timeSig = 4;
   const timeStoreKey = () => `time:${E.getVideo() || '_general'}`;
@@ -974,6 +974,97 @@
     sel.addEventListener('change', () => onChange(sel.value));
     return sel;
   }
+  // The Tuning list: a dropdown of its own, so that the tuning you point at (or move to
+  // with the arrow keys) shows a little card with its name and the notes of its strings.
+  const tuneLetters = (key, name) => {
+    const notes = key.split(',').map(Number);
+    const names = /#/.test(name || '') ? SHARP_NAMES : FLAT_NAMES;
+    return notes.map((m) => names[((m % 12) + 12) % 12]);
+  };
+  function tuningPicker(options, value, onChange) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cb-select cb-tunebtn';
+    btn.title = 'Tuning';
+    btn.setAttribute('aria-label', 'Tuning');
+    btn.setAttribute('aria-haspopup', 'listbox');
+    const curOpt = options.find(([v]) => v === value);
+    btn.textContent = curOpt ? curOpt[1] : 'Tuning';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openTuneList(btn, options, value, onChange); });
+    btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTuneList(btn, options, value, onChange); } });
+    return btn;
+  }
+  let tuneList = null, tunePeek = null;
+  function closeTuneList() {
+    if (tuneList) tuneList.remove();
+    if (tunePeek) tunePeek.remove();
+    tuneList = tunePeek = null;
+    document.removeEventListener('mousedown', outside, true);
+  }
+  const outside = (e) => { if (tuneList && !tuneList.contains(e.target)) closeTuneList(); };
+  function openTuneList(btn, options, value, onChange) {
+    if (tuneList) { closeTuneList(); return; }
+    E.closeMenus();
+    const list = document.createElement('div');
+    list.className = 'menu tune-list';
+    list.setAttribute('role', 'listbox');
+    list.tabIndex = -1;
+    const peek = document.createElement('div');
+    peek.className = 'tune-peek';
+    peek.hidden = true;
+    const rows = [];
+    for (const [v, text, tip] of options) {
+      if (v === null) { const g = document.createElement('div'); g.className = 'menu-group'; g.textContent = text; list.appendChild(g); continue; }
+      const it = document.createElement('div');
+      it.className = `menu-item tune-item${v === value ? ' selected' : ''}`;
+      it.setAttribute('role', 'option');
+      it.textContent = text;
+      it.dataset.v = v;
+      it.dataset.full = tip || text;
+      it.addEventListener('mouseenter', () => show(rows.indexOf(it)));
+      it.addEventListener('click', () => { closeTuneList(); if (v !== value) onChange(v); btn.focus(); });
+      list.appendChild(it);
+      rows.push(it);
+    }
+    document.body.append(list, peek);
+    const r = btn.getBoundingClientRect();
+    list.style.left = `${Math.max(4, Math.min(r.left, innerWidth - 230))}px`;
+    list.style.top = `${r.bottom + 4}px`;
+    list.style.maxHeight = `${Math.max(160, innerHeight - r.bottom - 16)}px`;
+    let at = Math.max(0, rows.findIndex((x) => x.dataset.v === value));
+    function show(k) {
+      if (k < 0 || !rows[k]) return;
+      at = k;
+      rows.forEach((x, n) => x.classList.toggle('active', n === k));
+      const it = rows[k];
+      const v = it.dataset.v;
+      const letters = v === 'own' ? it.textContent.split(/\s+/) : tuneLetters(v, it.dataset.full);
+      peek.innerHTML = `<b></b><span class="tp-strings"></span><span class="tp-hint">low → high</span>`;
+      peek.querySelector('b').textContent = v === 'own' ? 'Your own tuning' : it.dataset.full.replace(/\s*\([^)]*\)\s*$/, '');
+      const box = peek.querySelector('.tp-strings');
+      letters.forEach((l) => { const c = document.createElement('span'); c.textContent = l; box.appendChild(c); });
+      peek.hidden = false;
+      const lr = list.getBoundingClientRect(), ir = it.getBoundingClientRect();
+      const w = peek.offsetWidth || 180;
+      const left = lr.right + 6 + w < innerWidth ? lr.right + 6 : Math.max(4, lr.left - w - 6);
+      peek.style.left = `${left}px`;
+      peek.style.top = `${Math.min(innerHeight - peek.offsetHeight - 6, Math.max(4, ir.top - 6))}px`;
+    }
+    list.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); rows[at].scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter') { e.preventDefault(); rows[at].click(); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeTuneList(); btn.focus(); }
+    });
+    list.addEventListener('scroll', () => { if (!peek.hidden) show(at); });
+    list.addEventListener('mouseleave', () => { /* keep the last one showing */ });
+    tuneList = list; tunePeek = peek;
+    setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
+    list.focus();
+    rows[at] && rows[at].scrollIntoView({ block: 'center' });
+    show(at);
+  }
+  window.addEventListener('blur', closeTuneList);
+
   const edBtn = $('chordEditorBtn');   // kept across rebuilds of the row
   const scBtn = $('scaleEditorBtn');
   const tabBtn = $('tabEditorBtn');
@@ -997,12 +1088,12 @@
     }
     if (!matched) opts.unshift(['own', stringNames().join(' ')]);
     const type = barSelect('Instrument', INSTRUMENTS.map((x) => [x.id, x.name]), instrument, (v) => setInstrument(v));
-    const tsel = barSelect('Tuning', opts, matched ? cur : 'own', (v) => { if (v !== 'own') setTuning(v.split(',').map(Number)); });
+    const tsel = tuningPicker(opts, matched ? cur : 'own', (v) => { if (v !== 'own') setTuning(v.split(',').map(Number)); });
     const capoSel = barSelect('Capo', [['0', 'No Capo'], ...Array.from({ length: 12 }, (_, k) => [String(k + 1), `Capo ${k + 1}`])], String(capo), (v) => setCapo(+v));
     const timeSel = barSelect('Time signature (the whole song: strum patterns, metronome, intros and outros)', TIME_SIGS.map(([b, n]) => [String(b), n]), String(timeSig), (v) => setTimeSig(+v));
     timeSel.classList.add('cb-time');
     box.append(type, tsel, capoSel, timeSel);   // names are in the tooltips
-    if (edBtn) box.appendChild(edBtn);   // Chords, Scales and Tab Editor buttons after the dropdowns
+    if (edBtn) box.appendChild(edBtn);   // Chords, Scales and Tabs Editor buttons after the dropdowns
     if (scBtn) box.appendChild(scBtn);
     if (tabBtn) box.appendChild(tabBtn);
     if (strumBtn) box.appendChild(strumBtn);
@@ -1219,12 +1310,42 @@
   // ---------------------------------------------------------------------------
   let lyricsOnly = false;
   const LYR_ICON = '<svg viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/><path d="M17 15.5c0-1 .7-1.5 1.5-1.5s1.5.6 1.5 1.4c0 1.6-3 1.6-3 4.1h3" stroke-width="1.4"/></svg>';
-  function setLyricsOnly(v, save = true) {
-    lyricsOnly = !!v;
-    document.documentElement.classList.toggle('lyrics-only', lyricsOnly);
-    if (save) E.store.set({ notesLook: { lyricsOnly } }).catch(() => {});
+  // View ▸ Lyrics Only / Chords Only / Tabs Only: one at a time (or everything)
+  let look = 'all';
+  const LOOKS = ['all', 'lyrics', 'chords', 'tabs'];
+  function setLook(v, save = true) {
+    look = LOOKS.includes(v) ? v : 'all';
+    lyricsOnly = look === 'lyrics';
+    const html = document.documentElement;
+    html.classList.toggle('lyrics-only', look === 'lyrics');
+    html.classList.toggle('chords-only', look === 'chords');
+    html.classList.toggle('tabs-only', look === 'tabs');
+    clearKept();
+    if (save) E.store.set({ notesLook: { lyricsOnly, look } }).catch(() => {});
   }
-  E.store.get('notesLook').then((r) => setLyricsOnly(!!(r && r.notesLook && r.notesLook.lyricsOnly === true), false)).catch(() => {});
+  function setLyricsOnly(v, save = true) { setLook(v ? 'lyrics' : 'all', save); }
+  // While Lyrics Only (or Chords / Tabs Only) is on, a line you type stays in view even if it's
+  // the kind that view hides (a chord line in Lyrics Only), until the view is changed.
+  let keptHint = false;
+  function clearKept() { const ed = document.getElementById('editor'); if (ed) ed.querySelectorAll('.fn-keep').forEach((b) => { b.classList.remove('fn-keep'); if (!b.classList.length) b.removeAttribute('class'); }); }
+  {
+    const ed = document.getElementById('editor');
+    if (ed) ed.addEventListener('input', () => {
+      if (look === 'all') return;
+      const sel = getSelection();
+      if (!sel.rangeCount) return;
+      let n = sel.getRangeAt(0).startContainer;
+      while (n && n.parentNode !== ed) n = n.parentNode;
+      if (!n || n.nodeType !== 1 || n.classList.contains('fn-keep')) return;
+      n.classList.add('fn-keep');
+      if (!keptHint && getComputedStyle(n).display !== 'none') {
+        const hides = (look === 'lyrics' && n.classList.contains('fn-chordline')) || (look !== 'lyrics' && n.classList.contains('fn-lyric'));
+        if (hides) { keptHint = true; E.toast(`${look === 'lyrics' ? 'Lyrics Only' : look === 'chords' ? 'Chords Only' : 'Tabs Only'} is on: what you type stays in view, but lines like it are hidden. View ▸ ${look === 'lyrics' ? 'Lyrics Only' : look === 'chords' ? 'Chords Only' : 'Tabs Only'} shows everything again.`); }
+      }
+    }, true);
+    E.onVideo(clearKept);
+  }
+  E.store.get('notesLook').then((r) => { const n = r && r.notesLook; setLook(n && n.look ? n.look : n && n.lyricsOnly ? 'lyrics' : 'all', false); }).catch(() => {});
 
   // ---------------------------------------------------------------------------
   // Guess the key from the chords in the notes: each of the 24 keys is scored by
@@ -1283,7 +1404,7 @@
 
   // Shared with the chord library window and tests.
   window.FretChords = {
-    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, namesFor, chordPictures, setLyricsOnly, isLyricsOnly: () => lyricsOnly, LYR_ICON, guessKey, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
+    parseChord, canonName, voicings, isChordLine, isChordName, classify, diagram, assignFingers, nameFor, namesFor, chordPictures, setLyricsOnly, isLyricsOnly: () => lyricsOnly, setLook, getLook: () => look, LYR_ICON, guessKey, TYPES, TUNING, SHARP_NAMES, FLAT_NAMES,
     customs: () => customs.slice(), addCustom, deleteCustom, useCustoms, cleanCustom,
     toolbox: () => toolbox.slice(), addToToolbox, removeFromToolbox, cleanToolbox,
     defaultIdx, setDefault, signature, tabSvg, getView: () => view, setView, showPanel: (v) => setPanel(v), isPanelOpen: () => panelOpen,
