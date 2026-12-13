@@ -270,6 +270,7 @@
         // your Guitar Playa companion's panel, if that's what is holding the speed
         other: document.getElementById('yt-guitar-companion-host') ? 'Guitar Playa Companion' : '',
         videoId: currentVideoId(),
+        pitchState: pitch.state(),
         at: Date.now(),
       };
     }
@@ -347,10 +348,35 @@
       if (v && !isAd() && Math.abs(v.playbackRate - 1) > 0.001) v.playbackRate = 1;
     }
 
+    // ----- Pitch (Loops ▸ Pitch): the video's sound moved up or down, same speed -----
+    // page-bridge.js does it, in YouTube's own page: a video's sound can only be taken
+    // over once, and there every copy of the bridge (after an extension update too) shares
+    // the same one, so a new pitch works straight away. This just passes the number on.
+    const pitch = (() => {
+      let want = 0, state = 'off', told = false;
+      const url = chrome.runtime.getURL('pitch-worklet.js');
+      window.addEventListener('message', (e) => {
+        if (e.source !== window || !e.data || e.data.source !== 'mygc-page' || e.data.type !== 'pitch') return;
+        if (typeof e.data.state === 'string' && e.data.state !== state) { state = e.data.state; send(); }
+      });
+      const tell = () => window.postMessage({ source: 'mygc', type: 'pitch', semis: want, url }, location.origin);
+      return {
+        set(semis) {
+          const s2 = Number.isFinite(+semis) ? Math.max(-12, Math.min(12, +semis)) : 0;
+          if (told && s2 === want && (state === 'on' || state === 'off')) return;
+          want = s2; told = true;                  // (always tell the page the first time: it may still hold an older pitch)
+          tell();
+        },
+        recheck() { if (want) tell(); },
+        state: () => state,
+      };
+    })();
+
     function bindVideo() {
       const v = video();
       if (!v || v === boundVideo) return v;
       boundVideo = v;
+      pitch.recheck();
       ['play', 'pause', 'seeked', 'ratechange'].forEach((ev) => v.addEventListener(ev, () => { if (Date.now() - lastHello < 5000) send(); }));
       v.addEventListener('play', ensureTick);
       return v;
@@ -434,6 +460,7 @@
             applyStart(v);
           }
           if (cfg) ensureTick();
+          pitch.set(cfg ? cfg.pitch || 0 : 0);
           send();
           break;
         }
@@ -448,6 +475,7 @@
           const outside = looping() && (cmd.restart || v.currentTime < cfg.a - 0.05 || v.currentTime >= cfg.b - 0.05);
           if (outside) v.currentTime = cfg.a;
           applyStart(v);
+          if (cmd.loop) pitch.set(cfg.pitch || 0);
           // Delay happens before every loop, the first one too.
           if (looping() && cfg.pause > 0 && (outside || Math.abs(v.currentTime - cfg.a) < 0.1)) {
             v.pause();
@@ -495,6 +523,7 @@
       iter = 0;
       stopTick();
       release(video());
+      pitch.set(0);
     }
 
     return { command, reset, send, video };

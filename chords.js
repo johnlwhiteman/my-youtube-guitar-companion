@@ -294,6 +294,11 @@
   // Capo (per song). Chord names are the shapes you play, counted from the capo:
   // with Capo 2 a G shape sounds as A.
   let capo = 0;
+  // Time signature (per song): beats in a bar, as the Strum Editor counts them (6 and 12 are 6/8 and 12/8)
+  const TIME_SIGS = [[2, '2/4'], [3, '3/4'], [4, '4/4'], [6, '6/8'], [12, '12/8']];
+  let timeSig = 4;
+  const timeStoreKey = () => `time:${E.getVideo() || '_general'}`;
+  const timeName = (b = timeSig) => (TIME_SIGS.find(([x]) => x === b) || [4, '4/4'])[1];
   // The chord a shape sounds as with the capo on (G → A with capo 2); '' with no capo.
   function soundsAs(name) {
     if (!capo) return '';
@@ -856,7 +861,7 @@
     if (!popsOn) { clearTimeout(showTimer); pending = null; hidePop(); }
     if (save) E.store.set({ chordPopups: popsOn }).catch(() => {});
   };
-  if (E.addViewToggle) E.addViewToggle({ label: 'Chord Pop-Ups', icon: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M7 7h5M7 10h5M7 13h3"/><path d="M15 12l5 5-2.2.4L19 20l-1.4.6-1.2-2.6-1.6 1.5z"/></svg>', order: 5, get: () => popsOn, set: (v) => { setPops(v); E.closeMenus(); } });
+  if (E.addViewToggle) E.addViewToggle({ label: 'Chord Pop-Ups', icon: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M7 7h5M7 10h5M7 13h3"/><path d="M15 12l5 5-2.2.4L19 20l-1.4.6-1.2-2.6-1.6 1.5z"/></svg>', order: 5, get: () => popsOn, set: (v) => { setPops(v); E.closeMenus(); }, enabled: () => occurrences().length > 0, offHint: 'No chords yet' });
   E.store.get('chordPopups').then((r) => setPops(!(r && r.chordPopups === false), false)).catch(() => {});
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && !popover.hidden) hidePopSoon(); });
   window.addEventListener('blur', hidePop);
@@ -994,7 +999,9 @@
     const type = barSelect('Instrument', INSTRUMENTS.map((x) => [x.id, x.name]), instrument, (v) => setInstrument(v));
     const tsel = barSelect('Tuning', opts, matched ? cur : 'own', (v) => { if (v !== 'own') setTuning(v.split(',').map(Number)); });
     const capoSel = barSelect('Capo', [['0', 'No Capo'], ...Array.from({ length: 12 }, (_, k) => [String(k + 1), `Capo ${k + 1}`])], String(capo), (v) => setCapo(+v));
-    box.append(type, tsel, capoSel);   // names are in the tooltips
+    const timeSel = barSelect('Time signature (the whole song: strum patterns, metronome, intros and outros)', TIME_SIGS.map(([b, n]) => [String(b), n]), String(timeSig), (v) => setTimeSig(+v));
+    timeSel.classList.add('cb-time');
+    box.append(type, tsel, capoSel, timeSel);   // names are in the tooltips
     if (edBtn) box.appendChild(edBtn);   // Chords, Scales and Tab Editor buttons after the dropdowns
     if (scBtn) box.appendChild(scBtn);
     if (tabBtn) box.appendChild(tabBtn);
@@ -1115,10 +1122,19 @@
     return t.length === 7 ? 'guitar7' : t.length === 4 && t[0] < 40 ? 'bass' : t.length === 4 ? 'ukulele' : 'guitar';
   }
   const capoStoreKey = () => `capo:${E.getVideo() || '_general'}`;
+  function setTimeSig(b) {
+    if (!TIME_SIGS.some(([x]) => x === b)) return;
+    timeSig = b;
+    E.store.set({ [timeStoreKey()]: b }).catch(() => {});
+    renderBar();
+    window.dispatchEvent(new CustomEvent('mygc:time-changed', { detail: { picked: true } }));
+  }
   async function loadTuning() {
-    const k = tuningStoreKey(), ik = instrStoreKey(), ck = capoStoreKey();
+    const k = tuningStoreKey(), ik = instrStoreKey(), ck = capoStoreKey(), tk = timeStoreKey();
     let r = null;
-    try { r = await E.store.get([k, ik, ck]); } catch (_) {}
+    try { r = await E.store.get([k, ik, ck, tk]); } catch (_) {}
+    timeSig = TIME_SIGS.some(([x]) => x === (r && r[tk])) ? r[tk] : 4;
+    window.dispatchEvent(new Event('mygc:time-changed'));
     const t = cleanTuning(r && r[k]) || STANDARD.slice();
     instrument = INSTRUMENTS.some((x) => x.id === (r && r[ik])) ? r[ik] : guessInstrument(t);
     capo = Number.isInteger(r && r[ck]) && r[ck] >= 0 && r[ck] <= 12 ? r[ck] : 0;
@@ -1198,7 +1214,7 @@
 
   classify();
   // ---------------------------------------------------------------------------
-  // Edit ▸ Lyrics Only (insert.js puts it in the menu) hides the chord lines, tabs,
+  // View ▸ Lyrics Only (insert.js puts it in the menu) hides the chord lines, tabs,
   // strum patterns and pictures. Only how the notes look; nothing in them changes.
   // ---------------------------------------------------------------------------
   let lyricsOnly = false;
@@ -1271,6 +1287,7 @@
     customs: () => customs.slice(), addCustom, deleteCustom, useCustoms, cleanCustom,
     toolbox: () => toolbox.slice(), addToToolbox, removeFromToolbox, cleanToolbox,
     defaultIdx, setDefault, signature, tabSvg, getView: () => view, setView, showPanel: (v) => setPanel(v), isPanelOpen: () => panelOpen,
+    TIME_SIGS, getTimeSig: () => timeSig, setTimeSig, timeName,
     TUNINGS, STANDARD, INSTRUMENTS, getCapo: () => capo, setCapo, soundsAs, getInstrument: () => instrument, setInstrument, getTuning: () => tuning.slice(), setTuning, tuningPreset, stringNames, midiName, cleanTuning,
     getLefty: () => lefty, setLefty,
     // The chords in the notes, in order, each with the fingering used (for the video overlay).

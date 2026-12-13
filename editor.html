@@ -14,7 +14,7 @@
       <button class="text-btn menubar" id="editBtn" data-menu="editMenu">Edit</button>
       <button class="text-btn menubar" id="viewBtn" data-menu="viewMenu">View</button>
       <button class="text-btn menubar" id="toolsBtn" data-menu="toolsMenu">Tools</button>
-      <button class="text-btn menubar" id="notesBtn" data-menu="notesMenu">Notes</button>
+      <button class="text-btn menubar" id="notesBtn">Notes</button>
       <button class="text-btn menubar" id="helpMenuBtn" data-menu="helpMenu">Help</button>
     </div>
     <div class="topbar-right">
@@ -120,6 +120,13 @@
           <button data-field="speed" data-dir="1">+</button>
         </div>
       </span>
+      <span class="lp-pause lp-delay lp-pitch">
+        <div class="lp-step lp-field lp-cap" id="lpPitchField" title="Pitch: move the video's sound up or down in half steps (keeps the speed). +1 plays a song tuned a half step down at standard pitch.">
+          <button data-field="pitch" data-dir="-1">−</button>
+          <label class="lp-cap-box" for="lpPitch"><span class="lp-cap-lbl">Pitch</span><input id="lpPitch" type="text" aria-label="Pitch (half steps)"></label>
+          <button data-field="pitch" data-dir="1">+</button>
+        </div>
+      </span>
       <span class="lp-pause lp-delay">
         <div class="lp-step lp-field lp-cap" title="Delay Before Each Loop (Seconds)">
           <button data-field="pause" data-dir="-1">−</button>
@@ -205,14 +212,8 @@
     </div>
   </section>
 
-  <!-- ===== Chord settings: Instrument · Tuning · Show, and the Chords toolbox button ===== -->
-  <section class="metro editor-sec" id="editorSec" aria-label="Editor">
-    <div class="mt-head">
-      <button class="lp-collapse" id="edCollapse" title="Show/Hide Editor" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <span class="lp-title mt-title" id="edTitle">Editor</span>
-    </div>
-  </section>
 
+  <!-- ===== Chord settings: Instrument · Tuning · Capo · Time, and the editors ===== -->
   <div class="chordbar" id="chordBar" aria-label="Chord Settings">
     <span class="cb-controls" id="chordControls"></span>
     <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chord Editor">
@@ -229,7 +230,13 @@
     </button>
   </div>
 
-  <!-- ===== Editor title row: show/hide the formatting tools and the notes (panels.js) ===== -->
+  <!-- ===== Editor title row: show/hide the formatting tools and the notes (below the chord settings) ===== -->
+  <section class="metro editor-sec" id="editorSec" aria-label="Editor">
+    <div class="mt-head">
+      <button class="lp-collapse" id="edCollapse" title="Show/Hide Editor" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="lp-title mt-title" id="edTitle">Editor</span>
+    </div>
+  </section>
   <!-- ===== Formatting toolbar ===== -->
   <div class="toolbar" role="toolbar" aria-label="Formatting">
     <div class="tb-scroll" id="tbScroll">
@@ -315,7 +322,6 @@
   <div class="menu bar-menu" id="viewMenu" role="menu"></div>
   <div class="menu bar-menu" id="toolsMenu" role="menu"></div>
   <div class="menu bar-menu" id="themeMenu" role="menu"></div>
-  <div class="menu bar-menu" id="notesMenu" role="menu"></div>
   <div class="menu bar-menu" id="helpMenu" role="menu"></div>
   <div class="menu" id="loopMenu" role="menu"></div>
   <div class="menu" id="videoMenu" role="menu"></div>
@@ -362,15 +368,18 @@
   <script src="insert.js"></script>
   <script src="lyrics.js"></script>
   <script src="metronome.js"></script>
+  <script src="fretboard.js"></script>
   <script src="tuner.js"></script>
   <script src="overlay.js"></script>
-  <script src="gpexport.js"></script>
   <script src="docx.js"></script>
   <script src="pages.js"></script>
+  <script src="search.js"></script>
   <script src="mictuner.js"></script>
   <script src="panels.js"></script>
   <script src="songinfo.js"></script>
   <script src="strums.js"></script>
+  <script src="introoutro.js"></script>
+  <script src="details.js"></script>
   <script src="autobackup.js"></script>
 </body>
 </html>

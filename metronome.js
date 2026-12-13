@@ -447,5 +447,10 @@
   }).catch(() => {});
   render();
 
-  window.FretMetronome = { setOn, isOn: () => on, guess, tap, setOpen: (v) => setOpen(!!v) };
+  // The song's time signature (Instrument · Tuning · Capo · Time row): picking one sets the beats in a bar
+  window.addEventListener('mygc:time-changed', (e) => {
+    const b = e.detail && e.detail.picked && window.FretChords ? window.FretChords.getTimeSig() : null;
+    if (b && b !== settings().beats) { L.metro.set({ beats: b }); render(); }
+  });
+  window.FretMetronome = { setOn, isOn: () => on, guess, tap, setOpen: (v) => setOpen(!!v), getBpm: () => settings().bpm };
 })();

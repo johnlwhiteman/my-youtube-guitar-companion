@@ -65,6 +65,14 @@
     <div class="mic-msg" role="status"></div>`;
   document.body.appendChild(section);
   const $m = (s) => section.querySelector(s);
+  // The fretboard: dots where the note you're playing could be, the likeliest one big
+  const board = window.FretBoard ? window.FretBoard.create({ frets: 12 }) : null;
+  if (board) {
+    board.el.classList.add('mic-board');
+    $m('.mic-show').after(board.el);
+    board.onPick = (i) => { target = target === i ? -1 : i; renderStrings(); };
+  }
+  let boardKey = '';
 
   // ----- Settings -----
   let prefs = { device: '', view: 'both' };
@@ -99,6 +107,10 @@
     });
     $m('.mic-auto').classList.toggle('on', target < 0);
     $m('.mic-tuning').textContent = tuningLabel();
+    if (board) {
+      const key = `${st.join(',')}|${C.getCapo()}|${C.getInstrument()}`;
+      if (key !== boardKey) { board.set({ notes: st, capo: C.getCapo(), instrument: C.getInstrument() }); boardKey = key; }
+    }
   }
   $m('.mic-auto').addEventListener('click', () => { target = -1; renderStrings(); });
   function renderView() {
@@ -229,6 +241,7 @@
       ['.mic-note', '.mic-anote'].forEach((s2) => { $m(s2).textContent = '–'; });
       $m('.mic-say').textContent = stream ? 'Play a string' : 'Press Listen';
       section.querySelectorAll('.mic-str').forEach((b) => b.classList.remove('hit', 'ok'));
+      if (board) { board.dots([]); board.still(); }
       return;
     }
     const exact = 69 + 12 * Math.log2(f / 440);
@@ -253,6 +266,22 @@
     $m('.mic-anote').textContent = nm;
     $m('.mic-say').textContent = ok ? 'In tune ✓' : cents < 0 ? 'Tune up ↑' : 'Tune down ↓';
     section.querySelectorAll('.mic-str').forEach((b) => { const on = +b.dataset.i === idx; b.classList.toggle('hit', on); b.classList.toggle('ok', on && ok); });
+    if (board) showOnBoard(exact, idx, ok);
+  }
+  // Where you're probably playing: the string being tuned (open, or at the capo) when the note
+  // is near it, otherwise every place the nearest note can be played, the lowest fret first.
+  function showOnBoard(exact, idx, ok) {
+    const st = strings(), capo = C.getCapo(), state = ok ? 'ok' : 'off';
+    const m = Math.round(exact);
+    let list = window.FretBoard.positions(m, st, capo, board.frets);
+    let main;
+    // tuning (no capo): the string being tuned, even a little out of tune
+    if (idx >= 0 && !capo && Math.abs(exact - st[idx]) < 1.5) main = { s: idx, f: 0 };
+    else main = list[0];
+    list = list.filter((d) => !main || d.s !== main.s || d.f !== main.f);
+    board.dots([...list.map((d) => ({ ...d, state: 'maybe' })), ...(main ? [{ ...main, main: true, state }] : [])]);
+    if (main) { if (!board.ringing(main.s)) { board.still(); board.ring(main.s, { sustain: true, strength: 0.6 }); } }
+    else board.still();
   }
 
   // ----- Open / close (the window itself is managed by panels.js) -----

@@ -84,6 +84,61 @@
     beats.forEach((b, k) => b.forEach((st, j) => { cells[k * sub + j] = st.v; acc[k * sub + j] = st.acc; }));
     return { sub, bars, cells, acc };
   }
+  // ----- The counted form: two lines, a count and the strokes under it -----
+  //     1 + 2 + 3 + 4 +
+  //     D - D U - U D U
+  // Each stroke goes with the count above it (by position in the line, so spacing doesn't
+  // matter): 1 2 3 … the beats, + (or &) the "and", e and a the 16ths. A beat number that
+  // goes back down starts the next bar. Rests are - (or leave the strokes short).
+  function counted(p) {
+    const labels = countLabels(p), perBar = p.beats * p.sub;
+    const cnt = [], str = [];
+    p.cells.forEach((v, i) => {
+      if (i && i % perBar === 0) { cnt.push('|'); str.push('|'); }
+      const c = labels[i], st = v ? `${p.acc && p.acc[i] ? '>' : ''}${v}` : '-';
+      const w = Math.max(c.length, st.length);
+      cnt.push(c.padEnd(w)); str.push(st.padEnd(w));
+    });
+    return { count: cnt.join(' ').trimEnd(), strokes: str.join(' ').trimEnd() };
+  }
+  function parseCounted(countText, strokeText, p) {
+    const ct = String(countText).toLowerCase().replace(/\band\b/g, '+').replace(/&/g, '+').replace(/\|/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const st = String(strokeText).toUpperCase().replace(/\|/g, ' ').replace(/[.·_]/g, '-').trim().split(/\s+/).filter(Boolean);
+    if (!ct.length) return { error: 'Type the count, like  1 + 2 + 3 + 4 +' };
+    for (const t of ct) if (!/^(\d+|\+|e|a)$/.test(t)) return { error: `“${t}” in the count: use beat numbers, + (and), e and a` };
+    for (const t of st) if (!/^>?[DUX]$|^-$/.test(t)) return { error: `“${t}”: one stroke per count: D, U, X or - (> in front accents it)` };
+    if (st.length > ct.length) return { error: `${st.length} strokes but only ${ct.length} counts: one stroke under each count` };
+    const sub = ct.includes('e') || (ct.includes('a') && ct.includes('+')) ? 4 : ct.includes('a') ? 4 : ct.includes('+') ? 2 : 1;
+    const allowed = subsFor(p.beats).map(([v]) => v);
+    const useSub = allowed.find((v) => v >= sub);
+    if (!useSub) return { error: `${timeSig(p).join('/')} can't count that finely` };
+    const posIn = { '+': useSub === 4 ? 2 : 1, e: 1, a: 3 };
+    // walk the count: each token → a step
+    let bar = 0, beat = -1, lastStep = -1;
+    const steps2 = [];
+    for (const t of ct) {
+      if (/^\d+$/.test(t)) {
+        const b = +t - 1;
+        if (b < 0 || b >= p.beats) return { error: `This song is in ${timeSig(p).join('/')}: the count goes 1 to ${p.beats}` };
+        if (b <= beat) bar++;
+        beat = b;
+        steps2.push(bar * p.beats * useSub + b * useSub);
+      } else {
+        if (beat < 0) beat = 0;
+        const j = useSub === 1 ? 0 : (useSub === 2 && t !== '+') ? 1 : posIn[t];
+        let at = bar * p.beats * useSub + beat * useSub + j;
+        if (at <= lastStep) { beat++; if (beat >= p.beats) { beat = 0; bar++; } at = bar * p.beats * useSub + beat * useSub + j; }
+        steps2.push(at);
+      }
+      lastStep = steps2[steps2.length - 1];
+    }
+    const bars = Math.max(1, Math.ceil((lastStep + 1) / (p.beats * useSub)));
+    if (bars > MAX_BARS) return { error: `That's more than ${MAX_BARS} bars` };
+    const n = bars * p.beats * useSub;
+    const cells = Array(n).fill(''), acc = Array(n).fill(false);
+    st.forEach((t, k) => { const at = steps2[k]; if (t !== '-') { cells[at] = t.replace('>', ''); acc[at] = t.startsWith('>'); } });
+    return { sub: useSub, bars, cells, acc };
+  }
   const VALUES = ['D', 'U', 'X', ''];
   const NAMES = { D: 'Down', U: 'Up', X: 'Mute', '': 'Rest' };
   // '>' in front of a stroke accents it
@@ -438,8 +493,10 @@
     return `${base} ${n}`;
   }
   // A new pattern (not in the list until it is saved)
+  const songBeats = () => (C.getTimeSig ? C.getTimeSig() : 4);
   function blank() {
-    const src = PRESETS[0];
+    // the first preset in the song's time signature (Instrument · Tuning · Capo · Time row)
+    const src = PRESETS.find((p) => p.beats === songBeats()) || PRESETS[0];
     return cleanStrum({ name: nextName(), beats: src.beats, sub: src.sub, bars: 1, cells: src.cells, acc: src.acc, bpm: null });
   }
   function edit(p) { cur = p ? copy(p) : blank(); dirty = false; sel = 0; }
@@ -572,7 +629,7 @@
     });
     shape.append(
       preset,
-      select('Time', TIMES, cur.beats, (v) => {
+      select('Time', TIMES.map(([b, n]) => [b, b === songBeats() ? `${n} (song)` : n]), cur.beats, (v) => {
         const beats = +v;
         const sub = subsFor(beats).some(([x]) => x === cur.sub) ? cur.sub : isEighths(beats) ? 1 : 2;
         reshape(cur, beats, sub, cur.bars); changed(); renderEditor();
@@ -584,19 +641,30 @@
     );
     right.appendChild(shape);
 
-    // Type it: one group per beat, like  D DU -U DU  (the grid and the staff follow)
-    const typed = h('div', 'sr-row sr-typed');
-    const tl = h('label', 'sr-typed-lbl', 'Type it');
-    const ti = h('input', 'sr-typed-in');
-    ti.type = 'text'; ti.spellcheck = false; ti.value = compact(cur);
-    ti.placeholder = 'D DU -U DU';
-    ti.setAttribute('aria-label', 'Type the pattern: one group per beat');
-    ti.title = 'One group per beat, a space between beats: D down, U up, X mute, - rest, > before a stroke to accent it, | between bars.\nFor example  D DU -U DU  is the folk/pop strum. A group with more strokes than the beat has room for switches to shorter notes (8ths, 16ths).';
+    // Type it: the count, and the strokes under it (the grid and the staff follow)
+    //   Count   1 + 2 + 3 + 4 +
+    //   Strum   D - D U - U D U
+    // (With the count left empty, the strum line can also be one group per beat: D DU -U DU.)
+    const typed = h('div', 'sr-typed');
+    const cf = counted(cur);
+    const mk = (cls, label, value, ph, tip) => {
+      const row = h('div', 'sr-row sr-typed-row');
+      const l = h('label', 'sr-typed-lbl', label);
+      const inp = h('input', `sr-typed-in ${cls}`);
+      inp.type = 'text'; inp.spellcheck = false; inp.value = value; inp.placeholder = ph; inp.title = tip;
+      inp.setAttribute('aria-label', label);
+      l.htmlFor = inp.id = `srTyped${label}`;
+      row.append(l, inp);
+      typed.appendChild(row);
+      return inp;
+    };
+    const ci = mk('sr-count', 'Count', cf.count, '1 + 2 + 3 + 4 +', 'The count: beat numbers 1 2 3 4, + (or &) for "and", e and a for 16ths. | between bars is optional.');
+    const ti = mk('sr-strokes', 'Strum', cf.strokes, 'D - D U - U D U', 'One stroke under each count: D down, U up, X mute, - rest, > in front to accent.\nOr leave Count empty and type one group per beat: D DU -U DU');
     const tm = h('span', 'sr-typed-msg', '');
-    tl.htmlFor = ti.id = 'srTyped';
+    typed.appendChild(tm);
     let typedT = 0;
-    const applyTyped = (final) => {
-      const r = parseCompact(ti.value, cur);
+    const applyTyped = (final, from) => {
+      const r = ci.value.trim() ? parseCounted(ci.value, ti.value, cur) : parseCompact(ti.value, cur);
       if (r.error) { tm.textContent = r.error; tm.classList.add('bad'); return; }
       tm.textContent = ''; tm.classList.remove('bad');
       const same = r.sub === cur.sub && r.bars === cur.bars && r.cells.join() === cur.cells.join() && r.acc.join() === cur.acc.join();
@@ -604,15 +672,30 @@
       Object.assign(cur, { sub: r.sub, bars: r.bars, cells: r.cells, acc: r.acc });
       sel = Math.min(sel, cur.cells.length - 1);
       changed();
-      const pos = ti.selectionStart;
+      const pos = from ? from.selectionStart : 0;
+      const which = from === ci ? '.sr-count' : '.sr-strokes';
       renderEditor();
-      const again = right.querySelector('.sr-typed-in');
-      if (again && !final) { again.focus(); again.setSelectionRange(pos, pos); }
+      const again = right.querySelector(which);
+      if (again && !final) {
+        // keep what you're typing as you typed it
+        again.value = from.value;
+        if (which === '.sr-count') right.querySelector('.sr-strokes').value = ti.value; else right.querySelector('.sr-count').value = ci.value;
+        again.focus(); again.setSelectionRange(pos, pos);
+      }
     };
-    ti.addEventListener('input', () => { clearTimeout(typedT); typedT = setTimeout(() => applyTyped(false), 450); });
-    ti.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typedT); applyTyped(true); ti.value = compact(cur); } });
-    ti.addEventListener('blur', () => { clearTimeout(typedT); applyTyped(true); });
-    typed.append(tl, ti, tm);
+    [ci, ti].forEach((inp) => {
+      inp.addEventListener('input', () => { clearTimeout(typedT); typedT = setTimeout(() => applyTyped(false, inp), 500); });
+      inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); clearTimeout(typedT);
+        applyTyped(true, inp);
+        if (tm.classList.contains('bad')) return;                   // keep what you typed, with the message
+        const f = counted(cur); const c2 = right.querySelector('.sr-count'), t2 = right.querySelector('.sr-strokes');
+        if (c2) c2.value = f.count; if (t2) t2.value = f.strokes;
+      });
+      inp.addEventListener('blur', (e) => { if (e.relatedTarget === ci || e.relatedTarget === ti) return; clearTimeout(typedT); applyTyped(true, inp); });
+    });
     right.appendChild(typed);
 
     const labels = countLabels(cur);
@@ -938,7 +1021,7 @@
   async function insertText() {
     if (!cur) return;
     // A section label (at most 40 characters inside the brackets), then the two lines
-    const label = `[${`Strum: ${cur.name}`.slice(0, 40)}]`;
+    const label = `[${`Strum: ${cur.name} · ${timeSig(cur).join('/')}`.slice(0, 40)}]`;
     const lines = textLines(cur);
     const html = [`<p>${esc(label)}</p>`, ...lines.map((l) => `<p class="fn-strum">${esc(l)}</p>`)].join('');
     await close();
@@ -1118,12 +1201,12 @@
     if (prev) prev(menu);
     const it = E.item({ html: `${ICON.title}<span>Strum Editor</span>`, onPick: () => open() });
     menu.appendChild(it);
-    // Tools has just the tools: Loops, Metronome, Tuner, Mic Tuner, Note Finder.
+    // Tools has just the tools: Loops, Metronome, Tuner, Mic Tuner.
     // (The four editors are in the Edit menu.)
     const all = [...menu.children].filter((x) => x.classList.contains('menu-item'));
     const find = (re) => all.find((x) => re.test(x.textContent.trim()));
     const eds = [/Chord Editor$/, /Scale Editor$/, /Tab Editor$/, /Strum Editor$/].map(find).filter(Boolean);
-    const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Mic Tuner$/, /^Note Finder$/].map(find).filter(Boolean);
+    const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Mic Tuner$/].map(find).filter(Boolean);
     const rest = all.filter((x) => !eds.includes(x) && !tools.includes(x));
     menu.textContent = '';
     menu.append(...tools);
@@ -1146,8 +1229,29 @@
   const btn = document.getElementById('strumEditorBtn');
   if (btn) btn.addEventListener('click', () => open());
 
+  // The strummed sound, for other windows (Edit ▸ Intro & Outro): times are ctx seconds.
+  const sound = {
+    start: () => { audio(); return ctx.currentTime; },
+    now: () => (ctx ? ctx.currentTime : 0),
+    /** Strum a chord: kind 'D' (down), 'U' (up) or 'X' (chuck). */
+    chord: (name, t, kind = 'D', accent = 1, stepDur = 0.25) => { audio(); stroke(kind, t, chordNotes(name), accent, stepDur); },
+    /** Pluck one note (MIDI, as it sounds) for `len` seconds. */
+    note: (m, t, level = 0.5, len = 1.2) => {
+      audio();
+      const src = ctx.createBufferSource(); src.buffer = stringBuf(m);
+      const g = ctx.createGain(); g.gain.setValueAtTime(level, t); g.gain.setTargetAtTime(0, t + len, 0.06);
+      src.connect(g); g.connect(master); src.start(t); src.stop(t + len + 0.5);
+      ringing.push(g);
+    },
+    stop: () => { if (ctx) damp(ctx.currentTime, 0.02); },
+    /** Choke what's ringing at time t (a short, chopped strum). */
+    mute: (t) => { if (ctx) damp(t, 0.015); },
+    chordNotes,
+  };
+
   window.FretStrums = {
-    open, insertSaved, cleanStrum, textLines, reshape, staffSvg, compact, parseCompact, PRESETS,
+    sound,
+    open, insertSaved, cleanStrum, textLines, reshape, staffSvg, compact, parseCompact, counted, parseCounted, PRESETS,
     list: () => strums.map((s) => ({ id: s.id, name: s.name })),
   };
 })();

@@ -266,6 +266,111 @@
     return { ...info, cues };
   }
 
+  // ---------------------------------------------------------------------------
+  // Pitch (Loops ▸ Pitch): the video's sound moved up or down in half steps, at the
+  // same speed. The video's sound goes through Web Audio only once a pitch is set (at 0
+  // it passes straight through). A video's sound can be taken over only once, so it's
+  // kept on the page (window.__mygcPitch) and every later copy of this script, after an
+  // extension update, uses the same one: the new pitch works straight away.
+  // ---------------------------------------------------------------------------
+  function makePitcher() {
+    let ac = null, src = null, el = null, node = null, mode = '', want = 0, state = 'off', armed = false, url = '';
+    const P = { set, state: () => state, onState: null };
+    const ratio = () => Math.pow(2, want / 12);
+    const tell = (st) => { state = st; if (P.onState) try { P.onState(st); } catch (_) {} };
+    const mainVideo = () => document.querySelector('video[data-mygc-main]') || document.querySelector('#movie_player video.html5-main-video') || document.querySelector('#movie_player video');
+    // the pitch shifter: an AudioWorklet (pitch-worklet.js), or the same code here when that can't load
+    function scriptNode() {
+      const sp = ac.createScriptProcessor(4096, 2, 2);
+      const W = Math.round(ac.sampleRate * 0.055), N = 1 << 15, mask = N - 1, buf = [new Float32Array(N), new Float32Array(N)];
+      let w = 0, d = 0;
+      sp.onaudioprocess = (e) => {
+        const ib = e.inputBuffer, ob = e.outputBuffer, n = ob.length, r = ratio();
+        const ins = [ib.getChannelData(0), ib.getChannelData(ib.numberOfChannels > 1 ? 1 : 0)];
+        const outs = [ob.getChannelData(0), ob.getChannelData(1)];
+        if (r === 1) { outs[0].set(ins[0]); outs[1].set(ins[1]); return; }
+        const half = W / 2, step = r - 1;
+        for (let i = 0; i < n; i++) {
+          d -= step; if (d < 0) d += W; else if (d >= W) d -= W;
+          let d2 = d + half; if (d2 >= W) d2 -= W;
+          const g1 = Math.sin(Math.PI * d / W) ** 2, g2 = 1 - g1;
+          for (let c = 0; c < 2; c++) {
+            const b = buf[c]; b[w] = ins[c][i];
+            const r1 = w - d - 2, i1 = Math.floor(r1), f1 = r1 - i1, r2 = w - d2 - 2, i2 = Math.floor(r2), f2 = r2 - i2;
+            const a1 = b[i1 & mask], b1 = b[(i1 + 1) & mask], a2 = b[i2 & mask], b2 = b[(i2 + 1) & mask];
+            outs[c][i] = g1 * (a1 + (b1 - a1) * f1) + g2 * (a2 + (b2 - a2) * f2);
+          }
+          w = (w + 1) & mask;
+        }
+      };
+      return sp;
+    }
+    async function makeNode() {
+      if (node) return;
+      if (url && ac.audioWorklet) {
+        try {
+          await Promise.race([ac.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 2500))]);
+          node = new AudioWorkletNode(ac, 'mygc-pitch-shift', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+          mode = 'worklet';
+          return;
+        } catch (_) { /* the page doesn't allow it: do it here instead */ }
+      }
+      node = scriptNode();
+      mode = 'script';
+    }
+    function route() {
+      try { src.disconnect(); } catch (_) {}
+      if (node) { try { node.disconnect(); } catch (_) {} }
+      if (want && node) {
+        if (mode === 'worklet') node.port.postMessage({ ratio: ratio() });
+        src.connect(node); node.connect(ac.destination);
+      } else src.connect(ac.destination);
+    }
+    // Chrome only starts a page's sound after a click or key on it: wait for one
+    function armGesture() {
+      if (armed) return;
+      armed = true;
+      const go = () => { armed = false; window.removeEventListener('pointerdown', go, true); window.removeEventListener('keydown', go, true); apply(); };
+      window.addEventListener('pointerdown', go, true);
+      window.addEventListener('keydown', go, true);
+    }
+    async function apply() {
+      const v = mainVideo();
+      if (!want && !src) { tell('off'); return; }                    // nothing to do: leave the sound alone
+      try {
+        if (!ac) ac = new AudioContext({ latencyHint: 'playback' });
+        if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 400))]).catch(() => {});
+        if (ac.state !== 'running') { tell(want ? 'blocked' : 'off'); armGesture(); return; }
+        if (v && v !== el) {                                           // a new video element: take its sound
+          let fresh;
+          try { fresh = ac.createMediaElementSource(v); } catch (e) {
+            // taken by a copy from before this version (only reloading the tab frees it)
+            tell(e && e.name === 'InvalidStateError' ? 'reload' : 'failed');
+            return;
+          }
+          if (src) { try { src.disconnect(); } catch (_) {} }
+          src = fresh; el = v;
+        }
+        if (!src) { tell(want ? 'failed' : 'off'); return; }
+        if (want) await makeNode();
+        route();
+        tell(want ? 'on' : 'off');
+      } catch (e) {
+        console.warn('My YouTube Guitar Companion: pitch', e);
+        tell('failed');
+      }
+    }
+    function set(semis, workletUrl) {
+      const s2 = Number.isFinite(+semis) ? Math.max(-12, Math.min(12, +semis)) : 0;
+      if (typeof workletUrl === 'string' && /^chrome-extension:\/\//.test(workletUrl)) url = workletUrl;
+      want = s2;
+      apply();
+    }
+    return P;
+  }
+  const pitcher = window.__mygcPitch && typeof window.__mygcPitch.set === 'function' ? window.__mygcPitch : (window.__mygcPitch = makePitcher());
+  pitcher.onState = (st) => post({ type: 'pitch', state: st });   // (this copy reports; older ones are switched off)
+
   function onMessage(e) {
     if (e.source !== window || !e.data || e.data.source !== 'mygc') return;
     const d = e.data;
@@ -281,6 +386,8 @@
         unlockAll();
         tellPlayer(1);
       }
+    } else if (d.type === 'pitch') {
+      pitcher.set(d.semis, d.url);
     } else if (d.type === 'ping') {
       post({ type: 'pong' });
     } else if (d.type === 'captions' && typeof d.reqId === 'string') {

@@ -269,6 +269,11 @@ window.FretPDF = (() => {
   /** Build a PDF Blob from an element styled like the editor. */
   async function build(root, { title = 'My YouTube Guitar Companion', keep } = {}) {
     if (keep === undefined) keep = window.FretPages ? window.FretPages.keep() : true;
+    // View ▸ Song Details off: the details line isn't saved either
+    if (document.documentElement.classList.contains('hide-details') && root.querySelector('.fn-details')) {
+      root = root.cloneNode(true);
+      root.querySelectorAll('.fn-details').forEach((n) => n.remove());
+    }
     const [, vfs] = await Promise.all([loadLibrary(), loadFonts()]);
     setupLibrary(vfs);
     // Read styles in light colours and at 100% zoom, whatever is on screen.

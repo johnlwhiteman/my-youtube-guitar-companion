@@ -157,39 +157,6 @@
     src.start(t);
     voices.push({ src, gain });
   }
-  /** A fuller plucked note (the Note Finder's String): the string, a second one a hair sharp (a real
-   *  string never vibrates one way only), the pick, and the wooden body's resonances. */
-  let pickNoise = null;
-  const BODY = { guitar: [[105, 5], [210, 3], [2800, -3]], bass: [[80, 4], [160, 3], [1800, -4]], ukulele: [[300, 4], [560, 3], [3200, -4]] };
-  function pluckRich(m, inst, level = 1) {
-    audio();
-    const t = ctx.currentTime + 0.012;
-    if (!pickNoise) {
-      pickNoise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.03), ctx.sampleRate);
-      const d = pickNoise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
-    }
-    const buf = stringBuffer(m, inst);
-    const out = ctx.createGain(); out.gain.value = level;
-    // body: a couple of resonances, the harsh top taken off
-    let node = out;
-    const chain = [];
-    (BODY[inst] || BODY.guitar).forEach(([f, g]) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.1; b.gain.value = g; chain.push(b); });
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = inst === 'bass' ? 2600 : inst === 'ukulele' ? 4200 : 6500; chain.push(lp);
-    const first = chain[0];
-    chain.reduce((a, b) => { a.connect(b); return b; }).connect(out);
-    out.connect(master);
-    const a = ctx.createBufferSource(); a.buffer = buf;
-    const b = ctx.createBufferSource(); b.buffer = buf; b.playbackRate.value = 1.0011;
-    const bg = ctx.createGain(); bg.gain.value = 0.32;
-    a.connect(first); b.connect(bg); bg.connect(first);
-    const pk = ctx.createBufferSource(); pk.buffer = pickNoise;
-    const pf = ctx.createBiquadFilter(); pf.type = 'bandpass'; pf.frequency.value = inst === 'bass' ? 1200 : 2600; pf.Q.value = 0.8;
-    const pg = ctx.createGain(); pg.gain.value = inst === 'ukulele' ? 0.05 : 0.09;
-    pk.connect(pf); pf.connect(pg); pg.connect(out);
-    a.start(t); b.start(t + 0.002); pk.start(t);
-    voices.push({ src: a, gain: out }, { src: b, gain: bg }, { src: pk, gain: pg });
-  }
   /** Start a steady tone on `m`; it keeps going until silence(). */
   function toneOn(m, level = 0.6) {
     audio();
@@ -247,13 +214,21 @@
           <span class="tn-lbl">A4</span>
           <button data-a4="-1" aria-label="Lower">−</button><input class="tn-a4in" type="text" inputmode="numeric" aria-label="A4 in hertz"><span class="tn-hz">Hz</span><button data-a4="1" aria-label="Higher">+</button>
         </span>
-        <label class="tn-vol" title="Volume (Tuner and Note Finder)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><input type="range" min="0" max="100" aria-label="Volume"></label>
+        <label class="tn-vol" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><input type="range" min="0" max="100" aria-label="Volume"></label>
       </div>
     </div>`;
   const metroEl = document.getElementById('metro');
   if (metroEl) metroEl.after(section); else document.body.prepend(section);
   const $o = (sel) => section.querySelector(sel);
   const stringsEl = $o('.tn-strings');
+  // The fretboard: the string that's playing vibrates (click a string to play it)
+  const board = window.FretBoard ? window.FretBoard.create({ frets: 12 }) : null;
+  if (board) {
+    board.el.classList.add('tn-board');
+    stringsEl.before(board.el);
+    board.onPick = (i) => (current === i && !looping ? stop() : playOne(i));
+  }
+  let rung = -1;          // the string the fretboard shows vibrating
 
   // The notes the strings sound, with the capo on (lowest string first).
   const notes = () => C.getTuning().map((m) => m + C.getCapo());
@@ -272,6 +247,7 @@
     if (last >= n) last = 0;
     stringsEl.textContent = '';
     stringsEl.style.setProperty('--n', n);
+    if (board) { board.set({ notes: t, capo, instrument: C.getInstrument() }); rung = -1; }
     t.forEach((open, i) => {
       const m = open + capo;
       const b = h('button', 'tn-string');
@@ -293,6 +269,14 @@
   }
   function mark() {
     stringsEl.classList.toggle('sustain', isTone());
+    if (board) {
+      if (current < 0) { if (rung >= 0) board.still(); rung = -1; }
+      else if (!(isTone() && rung === current && board.ringing(current))) {   // a new string, or plucked again
+        board.still();
+        board.ring(current, { sustain: isTone(), decay: pluckEvery() * 0.7 });
+        rung = current;
+      }
+    }
     stringsEl.querySelectorAll('.tn-string').forEach((b) => {
       const on = +b.dataset.i === current;
       if (b.classList.contains('on') && on) {     // re-pluck: shake the wire again
@@ -346,14 +330,10 @@
     current = -1;
     mark();
   }
-  // The Note Finder (below) and the Tuner share the speakers: one at a time.
-  let otherStop = () => {};
-  function quietTuner() { clearTimers(); looping = false; current = -1; mark(); }
   /** Play one string: a tone that keeps going, or a pluck (again and again with Repeat). */
   function playOne(i) {
     const n = notes();
     if (i < 0 || i >= n.length) return;
-    otherStop();
     clearTimers();
     silence(0.01);
     looping = false;
@@ -376,7 +356,6 @@
   }
   /** Loop strings: each string in turn (low to high), held or plucked, a pause between, round and round. */
   function startLoop() {
-    otherStop();
     clearTimers();
     silence(0.01);
     looping = true;
@@ -430,7 +409,7 @@
     if (!Number.isFinite(v)) { renderControls(); return; }
     prefs[key] = Math.max(lo, Math.min(hi, Math.round(v / stp) * stp));
     savePrefs(); renderControls();
-    if (key === 'a4') { renderStrings(); if (looping) startLoop(); else if (current >= 0) playOne(current); if (typeof kChange === 'function') kChange(); }
+    if (key === 'a4') { renderStrings(); if (looping) startLoop(); else if (current >= 0) playOne(current); }
   }
   function wireNumber(input, key, onStep) {
     input.addEventListener('focus', () => input.select());
@@ -503,232 +482,12 @@
   window.addEventListener('mygc:tuning-changed', () => {
     const wasLooping = looping, was = current;
     clearTimers();
-    if (wasLooping || was >= 0) silence(0.02);       // (the Note Finder keeps playing)
+    if (wasLooping || was >= 0) silence(0.02);
     looping = false; current = -1;
     renderStrings();
     if (wasLooping) startLoop(); else if (was >= 0) playOne(Math.min(was, notes().length - 1));
   });
 
-
-  // ===========================================================================
-  // Note Finder (its own small window: Tools ▸ Note Finder)
-  // Twelve notes, from A. Click one to hear it, and keep it going while the
-  // song plays; when it sits right with the music, that's the song's root (its
-  // key). Or let it play every note in turn.
-  // ===========================================================================
-  const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-  const ORDER = [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8];          // the keys, A first
-  // Octave: which A the twelve notes start on (A2 = the A below middle C on a guitar's 5th string)
-  const RANGE = { guitar: [2, 4], bass: [1, 2], ukulele: [3, 4] };
-  const START = { guitar: 2, bass: 1, ukulele: 4 };
-  const INSTS = [['guitar', 'Guitar'], ['bass', 'Bass'], ['ukulele', 'Ukulele']];
-  // hold: seconds each note plays in turn; gap: seconds of pause between; rise: next octave up each round
-  let kp = { pc: 9, oct: 2, sound: 'string', inst: 'guitar', hold: 4, gap: 1, rise: false };   // A2 on a guitar
-  let kOn = false, kTimers = [];
-  // Playing every note in turn: 'off' · 'run' · 'paused'
-  let kAuto = 'off', kAutoTimer = 0;
-  const kLater = (fn, ms) => { kTimers.push(setTimeout(fn, ms)); };
-  const kfSection = h('section', 'metro tuner keyfinder');
-  kfSection.id = 'keyfinder';
-  kfSection.hidden = true;
-  kfSection.setAttribute('aria-label', 'Note Finder');
-  const stepBox = (cls, lbl, unit, title, label) => `<span class="tn-step ${cls}" title="${title}">${lbl ? `<span class="tn-step-lbl">${lbl}</span>` : ''}<button data-d="-1" aria-label="Less">−</button><input type="text" inputmode="numeric" aria-label="${label}" readonly>${unit ? `<span class="tn-unit">${unit}</span>` : ''}<button data-d="1" aria-label="More">+</button></span>`;
-  const seg = (attr, items, label) => `<div class="tn-seg kf-seg" role="radiogroup" aria-label="${label}">${items.map(([v, t, tip]) => `<button data-${attr}="${v}" role="radio"${tip ? ` title="${tip}"` : ''}>${t}</button>`).join('')}</div>`;
-  kfSection.innerHTML = `
-    <div class="mt-head"><span class="lp-title mt-title">Note Finder</span></div>
-    <div class="kf-top">
-      <div class="kf-keys" role="group" aria-label="Notes: click one to hear it, again to stop">
-        ${ORDER.map((pc) => `<button class="kf-key" data-pc="${pc}" title="${NAMES[pc]}: click to hear it, again to stop">${NAMES[pc]}</button>`).join('')}
-      </div>
-    </div>
-    <div class="mt-row kf-row">
-      ${seg('kinst', INSTS, 'Instrument')}
-      ${seg('ksound', [['string', 'String', 'A plucked string, again every few seconds (T)'], ['tone', 'Tone', 'A steady sound (T)']], 'Sound')}
-      ${stepBox('kf-oct', 'Pitch', '', 'How high the notes are (↑ ↓)', 'Pitch')}
-      <span class="kf-now" aria-live="polite"></span>
-    </div>
-    <div class="kf-auto">
-      <div class="kf-auto-row">
-        <button class="tn-btn kf-autobtn" title="Play every note in turn, one after another (A)"></button>
-        <button class="tn-btn kf-autostop" title="Stop playing the notes in turn"><svg viewBox="0 0 24 24"><rect class="fill" x="6" y="6" width="12" height="12" rx="1.5"/></svg><span>Stop</span></button>
-        <span class="kf-progress" aria-hidden="true"><span></span></span>
-      </div>
-      <div class="kf-auto-row kf-auto-set">
-        <span class="kf-say">Each note</span>
-        ${stepBox('kf-hold', '', 's', 'How long each note plays', 'Seconds each note plays')}
-        <span class="kf-say">Pause</span>
-        ${stepBox('kf-gap', '', 's', 'Pause before the next note', 'Seconds of pause between notes')}
-        <label class="kf-rise" title="After G♯, go on from the next A up; after the highest octave, start again from the lowest"><input type="checkbox"><span>Go up an octave each round</span></label>
-      </div>
-    </div>`;
-  section.after(kfSection);
-  const $k = (sel) => kfSection.querySelector(sel);
-  const kIdx = () => (kp.pc + 3) % 12;                          // 0 = A … 11 = G♯/A♭
-  const kMidi = () => 12 * (kp.oct + 1) + 9 + kIdx();
-  const kName = (m) => NAMES[m % 12];   // just the letter (no octave number)
-  const range = () => RANGE[kp.inst] || RANGE.guitar;
-  function kStopSound() { kTimers.forEach(clearTimeout); kTimers = []; }
-  function kRender() {
-    kfSection.classList.toggle('on', kOn);
-    kfSection.querySelectorAll('.kf-key').forEach((b) => { b.classList.toggle('sel', +b.dataset.pc === kp.pc); b.classList.toggle('on', kOn && +b.dataset.pc === kp.pc); });
-    kfSection.querySelectorAll('[data-ksound]').forEach((b) => { const on = b.dataset.ksound === kp.sound; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    kfSection.querySelectorAll('[data-kinst]').forEach((b) => { const on = b.dataset.kinst === kp.inst; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    { const [lo, hi] = range(); const names = hi - lo >= 2 ? ['Low', 'Mid', 'High'] : ['Low', 'High']; $k('.kf-oct input').value = names[Math.max(0, Math.min(names.length - 1, kp.oct - lo))]; }
-    const [lo, hi] = range();
-    kfSection.querySelectorAll('.kf-oct [data-d]').forEach((b) => { b.disabled = +b.dataset.d < 0 ? kp.oct <= lo : kp.oct >= hi; });
-    const now = $k('.kf-now');
-    const nm = kName(kMidi());
-    now.innerHTML = kOn ? `<b>${nm}</b> playing` : kAuto === 'run' ? `pause · next <b>${nextName()}</b>` : kAuto === 'paused' ? `paused on <b>${nm}</b>` : 'Click a note to hear it';
-    now.classList.toggle('idle', !kOn && kAuto === 'off');
-    const ab = $k('.kf-autobtn');
-    ab.innerHTML = kAuto === 'run' ? '<svg viewBox="0 0 24 24"><path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><span>Pause</span>'
-      : `<svg viewBox="0 0 24 24"><path class="fill" d="M8 5v14l11-7z"/></svg><span>${kAuto === 'paused' ? 'Resume' : 'Play every note'}</span>`;
-    ab.classList.toggle('on', kAuto === 'run');
-    $k('.kf-autostop').disabled = kAuto === 'off';
-    $k('.kf-hold input').value = String(kp.hold);
-    $k('.kf-gap input').value = String(kp.gap);
-    $k('.kf-rise input').checked = kp.rise;
-    // how far through the twelve
-    $k('.kf-progress span').style.width = kAuto === 'off' ? '0%' : `${((kIdx() + 1) / 12) * 100}%`;
-    kfSection.classList.toggle('auto', kAuto !== 'off');
-  }
-  // How long a plucked note rings before it's plucked again
-  const ringMs = () => (kp.inst === 'ukulele' ? 2.4 : kp.inst === 'bass' ? 4 : 3.4) * 1000;
-  function kPlay() {
-    // the Tuner goes quiet
-    quietTuner();
-    kStopSound();
-    const auto = kAuto === 'run';
-    silence(auto && kp.sound === 'string' ? 0.3 : 0.06);    // the last note fades out gently
-    kOn = true;
-    const m = kMidi();
-    if (kp.sound === 'tone') toneOn(m, 0.6);
-    else if (auto) {
-      // Playing every note in turn: evenly spaced plucks, as many as fit whole in "Each note"
-      // (at least one), so every note sounds the same and the last pluck rings on into the pause.
-      const n = Math.max(1, Math.round((kp.hold * 1000) / ringMs()));
-      const every = (kp.hold * 1000) / n;
-      pluckRich(m, kp.inst, 1);
-      for (let i = 1; i < n; i++) kLater(() => { if (!kOn) return; silence(0.15); pluckRich(m, kp.inst, 1); }, i * every);
-    } else {
-      const again = () => { if (!kOn) return; silence(0.15); pluckRich(m, kp.inst, 1); kLater(again, ringMs()); };
-      pluckRich(m, kp.inst, 1);
-      kLater(again, ringMs());
-    }
-    kRender();
-  }
-  function kStop() { autoClear(); kAuto = 'off'; kOn = false; kStopSound(); silence(); kRender(); }
-  otherStop = () => { if (kOn || kAuto !== 'off') { autoClear(); kAuto = 'off'; kOn = false; kStopSound(); kRender(); } };
-
-  // ----- Every note in turn: each for "hold" seconds, a "gap" second pause, then the next one up -----
-  // After G♯ it starts again from A, or with "Go up an octave each round" from the next A up
-  // (and after the highest octave for the instrument, from the lowest).
-  function kStep(d) {
-    let i = kIdx() + d, o = kp.oct;
-    if (i > 11) { i = 0; if (kp.rise) o = o + 1 > range()[1] ? range()[0] : o + 1; }
-    if (i < 0) { i = 11; }
-    kp.pc = ORDER[i]; kp.oct = o;
-  }
-  function nextName() {
-    const save = { pc: kp.pc, oct: kp.oct };
-    kStep(1); const n = kName(kMidi()); Object.assign(kp, save);
-    return n;
-  }
-  function autoClear() { clearTimeout(kAutoTimer); kAutoTimer = 0; }
-  function autoNote() {
-    autoClear();
-    if (kAuto !== 'run') return;
-    kPlay();
-    kAutoTimer = setTimeout(() => {
-      if (kAuto !== 'run') return;
-      const next = () => { if (kAuto !== 'run') return; kStep(1); saveKp(); autoNote(); };
-      // A string is left to ring on into the pause (it fades by itself); a tone stops.
-      kOn = false; kStopSound();
-      if (kp.sound === 'tone') silence(0.12);
-      kRender();
-      if (kp.gap > 0) kAutoTimer = setTimeout(next, kp.gap * 1000);
-      else next();
-    }, kp.hold * 1000);
-  }
-  function autoToggle() {
-    if (kAuto === 'run') { kAuto = 'paused'; autoClear(); kOn = false; kStopSound(); silence(0.08); kRender(); return; }
-    kAuto = 'run'; autoNote();
-  }
-  $k('.kf-autobtn').addEventListener('click', autoToggle);
-  $k('.kf-autostop').addEventListener('click', kStop);
-  const onStep = (cls, fn) => kfSection.querySelectorAll(`.${cls} [data-d]`).forEach((b) => b.addEventListener('click', () => fn(+b.dataset.d)));
-  onStep('kf-hold', (d) => { kp.hold = Math.max(1, Math.min(30, kp.hold + d)); saveKp(); kRender(); });
-  onStep('kf-gap', (d) => { kp.gap = Math.max(0, Math.min(10, kp.gap + d)); saveKp(); kRender(); });
-  $k('.kf-rise input').addEventListener('change', (e) => { kp.rise = e.target.checked; saveKp(); kRender(); });
-  const kChange = () => { saveKp(); if (kOn) kPlay(); else kRender(); };
-
-  kfSection.querySelectorAll('.kf-key').forEach((b) => {
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => {
-      const pc = +b.dataset.pc;
-      if (kAuto === 'run') { kp.pc = pc; saveKp(); autoNote(); return; }   // jump there and carry on
-      if (kOn && pc === kp.pc) { kStop(); return; }
-      if (kAuto === 'paused') { autoClear(); kAuto = 'off'; }
-      kp.pc = pc; saveKp(); kPlay();
-    });
-  });
-  const semi = (d) => {
-    let i = kIdx() + d, o = kp.oct;
-    const [lo, hi] = range();
-    if (i > 11) { if (o >= hi) return; i = 0; o++; }
-    if (i < 0) { if (o <= lo) return; i = 11; o--; }
-    kp.pc = ORDER[i]; kp.oct = o;
-    kChange();
-  };
-  const octave = (d) => { const [lo, hi] = range(); kp.oct = Math.max(lo, Math.min(hi, kp.oct + d)); kChange(); };
-  onStep('kf-oct', octave);
-  kfSection.querySelectorAll('[data-ksound]').forEach((b) => b.addEventListener('click', () => { kp.sound = b.dataset.ksound; kChange(); }));
-  kfSection.querySelectorAll('[data-kinst]').forEach((b) => b.addEventListener('click', () => {
-    if (kp.inst === b.dataset.kinst) return;
-    kp.inst = b.dataset.kinst; kp.oct = START[kp.inst];
-    kChange();
-  }));
-
-  // In a window now: nothing to fold
-  function kSetOpen() {}
-  // × (added by panels.js) or Esc closes the window and stops the sound.
-  const kClose = () => { if (window.FretPanels) window.FretPanels.hide('keyfinder'); else { kStop(); kfSection.hidden = true; } };
-  // Keys, after clicking in the Note Finder: ← → a semitone, ↑ ↓ an octave,
-  // Space plays / stops the note, T string/tone, A every note in turn / pause, Esc closes.
-  kfSection.tabIndex = -1;
-  kfSection.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); semi(e.key === 'ArrowRight' ? 1 : -1); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); octave(e.key === 'ArrowUp' ? 1 : -1); }
-    else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (kOn || kAuto !== 'off') kStop(); else kPlay(); }
-    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); kp.sound = kp.sound === 'tone' ? 'string' : 'tone'; kChange(); }
-    else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); autoToggle(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); kClose(); }
-  });
-  kfSection.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) setTimeout(() => kfSection.focus({ preventScroll: true }), 0); });
-  function saveKp() { E.store.set({ keyFinderPrefs2: kp }).catch(() => {}); }
-  // (keyFinderPrefs2: the octave now says which A the notes start on)
-  E.store.get('keyFinderPrefs2').then((r) => {
-    const p = r && r.keyFinderPrefs2;
-    if (p && typeof p === 'object') {
-      if (RANGE[p.inst]) kp.inst = p.inst;
-      if (Number.isInteger(p.pc) && p.pc >= 0 && p.pc < 12) kp.pc = p.pc;
-      const [lo, hi] = range();
-      kp.oct = Number.isInteger(p.oct) ? Math.max(lo, Math.min(hi, p.oct)) : START[kp.inst];
-      if (p.sound === 'tone' || p.sound === 'string') kp.sound = p.sound;
-      if (Number.isInteger(p.hold) && p.hold >= 1 && p.hold <= 30) kp.hold = p.hold;
-      if (Number.isInteger(p.gap) && p.gap >= 0 && p.gap <= 10) kp.gap = p.gap;
-      kp.rise = p.rise === true;
-    } else {
-      // first time: the song's instrument
-      const i = C.getInstrument();
-      kp.inst = i === 'bass' ? 'bass' : i === 'ukulele' ? 'ukulele' : 'guitar';
-      kp.oct = START[kp.inst];
-    }
-    kRender();
-  }).catch(() => {});
-  kRender();
-  function openKeyFinder() { E.closeMenus(); if (window.FretPanels) window.FretPanels.show('keyfinder'); else kfSection.hidden = false; kfSection.focus({ preventScroll: true }); }
 
   function savePrefs() { E.store.set({ tunerPrefs: prefs }).catch(() => {}); }
   E.store.get('tunerPrefs').then((r) => {
@@ -752,11 +511,10 @@
     if (prev) prev(menu);
     const tab = [...menu.children].findIndex((x) => /Tab Editor/.test(x.textContent));
     const it = E.item({ html: `${FORK}<span>Tuner</span>`, onPick: open });
-    const kf = E.item({ html: '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 5v8M12 5v8M16 5v8" /><path d="M8 13v6M12 13v6M16 13v6" stroke-width="1.2"/></svg><span>Note Finder</span>', onPick: openKeyFinder });
-    if (tab >= 0 && menu.children[tab + 1]) { menu.insertBefore(kf, menu.children[tab + 1]); menu.insertBefore(it, kf); } else menu.append(it, kf);
+    if (tab >= 0 && menu.children[tab + 1]) menu.insertBefore(it, menu.children[tab + 1]); else menu.append(it);
   };
   const btn = document.getElementById('tunerBtn');
   if (btn) btn.addEventListener('click', open);
 
-  window.FretTuner = { open, play: playOne, stop, startLoop, pluck, setOpen, keyFinder: { open: openKeyFinder, play: kPlay, stop: kStop, setOpen: (v) => kSetOpen(!!v), set: (o) => { Object.assign(kp, o); kChange(); } } };
+  window.FretTuner = { open, play: playOne, stop, startLoop, pluck, setOpen };
 })();

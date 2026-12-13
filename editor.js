@@ -993,7 +993,7 @@
       const h1 = document.createElement('h1');
       h1.textContent = title;
       editor.textContent = '';
-      editor.append(h1, emptyLine(), emptyLine());
+      editor.append(h1, emptyLine(), emptyLine());       // (Edit ▸ Insert Song Details adds the details line)
       caretTarget = editor.lastChild;
       currentTitle = title;
       isNew = true;
@@ -1077,36 +1077,71 @@
   }
 
   // ---- Export: everything to one .json file (saved videos, their loops, notes, settings)
-  async function exportFile() {
+  // ---- Save / Save As: everything (all your songs and settings) in one .json file.
+  // Save writes to the file you picked last time (Save As picks it: where, and its name);
+  // the first Save asks, like any program.
+  const DEFAULT_NAME = 'My YouTube Guitar Companion.json';
+  let saveName = '';                         // the file Save writes to (shown in the File menu)
+  if (hasChrome) store.get('saveFileName').then((r) => { saveName = (r && r.saveFileName) || ''; }).catch(() => {});
+  // The picked file is remembered in IndexedDB (a file handle can't go in chrome.storage)
+  function idb() {
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open('mygc', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('handles');
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function handleGet() {
+    try { const db = await idb(); return await new Promise((res) => { const g = db.transaction('handles').objectStore('handles').get('saveFile'); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); }); } catch (_) { return null; }
+  }
+  async function handleSet(h) {
+    try { const db = await idb(); await new Promise((res) => { const t = db.transaction('handles', 'readwrite'); t.objectStore('handles').put(h, 'saveFile'); t.oncomplete = res; t.onerror = res; }); } catch (_) {}
+  }
+  async function writeTo(handle, json) {
+    const w = await handle.createWritable();
+    await w.write(json);
+    await w.close();
+  }
+  function rememberName(name) { saveName = name; if (hasChrome) store.set({ saveFileName: name }).catch(() => {}); }
+  async function saveAll(as = false) {
     closeMenus();
-    let handle = null;
-    if (window.showSaveFilePicker) {
-      try {
-        handle = await window.showSaveFilePicker({ id: PICKER_ID, suggestedName: 'my-youtube-guitar-companion.json', types: FILE_TYPES });
-      } catch (e) {
-        if (e.name === 'AbortError') return;
-        handle = null;                      // not allowed here (docked): Chrome's Save As instead
-      }
-    }
     const data = await backupData();
     const json = JSON.stringify(data, null, 2);
     const nv = Object.keys(data.videos).length;
+    const done = (name) => toast(`Saved ${nv} song${nv === 1 ? '' : 's'} to ${name}`);
     try {
-      if (handle) {
-        const w = await handle.createWritable();
-        await w.write(json);
-        await w.close();
-      } else {
-        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-        await chrome.downloads.download({ url, filename: 'my-youtube-guitar-companion.json', saveAs: true, conflictAction: 'uniquify' });
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      // Save: the same file again (Chrome may ask once to let the companion write to it)
+      if (!as && window.showSaveFilePicker) {
+        const h = await handleGet();
+        if (h) {
+          let ok = (await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (!ok) ok = (await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (ok) { await writeTo(h, json); rememberName(h.name); done(h.name); return; }
+        }
       }
-      toast(`Backed up ${nv} video${nv === 1 ? '' : 's'}`);
+      // Save As (or the first Save): pick where, and the name
+      if (window.showSaveFilePicker) {
+        let h = null;
+        try {
+          h = await window.showSaveFilePicker({ id: PICKER_ID, suggestedName: saveName || DEFAULT_NAME, types: FILE_TYPES });
+        } catch (e) {
+          if (e.name === 'AbortError') return;
+          h = null;                            // not allowed here (docked in the YouTube page): Chrome's Save As instead
+        }
+        if (h) { await writeTo(h, json); await handleSet(h); rememberName(h.name); done(h.name); return; }
+      }
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      const id = await chrome.downloads.download({ url, filename: saveName || DEFAULT_NAME, saveAs: true, conflictAction: 'overwrite' });
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const [d] = await chrome.downloads.search({ id }).catch(() => []);
+      const name = d && d.filename ? d.filename.split(/[\\/]/).pop() : (saveName || DEFAULT_NAME);
+      rememberName(name); done(name);
     } catch (e) {
-      toast(`Backup failed: ${e.message}`, true);
+      toast(`Save failed: ${e.message}`, true);
     }
   }
-  /** Everything, as the object File ▸ Export saves (and the auto backup). */
+  /** Everything, as the object File ▸ Save writes (and the auto backup). */
   async function backupData({ flush = true } = {}) {
     if (flush) {
       if (history.timer) commit();
@@ -1128,7 +1163,7 @@
       info: pick('info:'),
       strums: pick('strums:'),
       scales: { custom: all.customScales || [] },
-      chords: { custom: all.customChords || [], prefs: all.chordPrefs || {}, toolbox: pick('toolbox:'), tunings: pick('tuning:'), instruments: pick('instrument:'), capos: pick('capo:'), lefty: !!all.lefty },
+      chords: { custom: all.customChords || [], prefs: all.chordPrefs || {}, toolbox: pick('toolbox:'), tunings: pick('tuning:'), instruments: pick('instrument:'), capos: pick('capo:'), times: pick('time:'), lefty: !!all.lefty },
     };
     return data;
   }
@@ -1172,13 +1207,13 @@
     try { data = JSON.parse(await file.text()); }
     catch (_) { return toast(`"${file.name}" isn't a valid JSON file.`, true); }
     if (!isBackup(data)) {
-      return toast(`"${file.name}" isn't a My YouTube Guitar Companion file (.json from File ▸ Export).`, true);
+      return toast(`"${file.name}" isn't a My YouTube Guitar Companion file (a .json from File ▸ Save).`, true);
     }
     const nv = await restoreData(data);
-    toast(`Restored ${file.name} (${nv} video${nv === 1 ? '' : 's'})`);
+    toast(`Opened ${file.name} (${nv} song${nv === 1 ? "" : "s"})`);
   }
   const isBackup = (data) => !!data && typeof data === 'object' && APP_NAMES.includes(data.app);
-  /** Read a backup (File ▸ Import, File ▸ Recover) into this browser. Returns the number of videos. */
+  /** Read a backup (File ▸ Open, File ▸ Recover) into this browser. Returns the number of videos. */
   async function restoreData(data) {
     if (history.timer) commit();
     await flushSave();
@@ -1260,6 +1295,9 @@
       for (const [id, v] of Object.entries(ch.capos && typeof ch.capos === 'object' ? ch.capos : {}).slice(0, 2000)) {
         if ((ID_RE.test(id) || id === '_general') && Number.isInteger(v) && v >= 0 && v <= 12) items[`capo:${id}`] = v;
       }
+      for (const [id, v] of Object.entries(ch.times && typeof ch.times === 'object' ? ch.times : {}).slice(0, 2000)) {
+        if ((ID_RE.test(id) || id === '_general') && [2, 3, 4, 6, 12].includes(v)) items[`time:${id}`] = v;
+      }
       if (typeof ch.lefty === 'boolean') items.lefty = ch.lefty;
     }
     await store.set(items);
@@ -1272,7 +1310,7 @@
     return nv;
   }
 
-  const openFile = () => { closeMenus(); importFile().catch((e) => toast(`Restore failed: ${e.message}`, true)); };
+  const openFile = () => { closeMenus(); importFile().catch((e) => toast(`Couldn't open it: ${e.message}`, true)); };
 
   async function savePdf() {
     closeMenus();
@@ -1388,25 +1426,21 @@
   const key = (k) => (isMac ? '⌘' : 'Ctrl+') + k;
   const sep = () => { const d = document.createElement('div'); d.className = 'menu-sep'; return d; };
 
-  // File: Import / Export (all your songs, as one backup file; tabs as Guitar Pro),
-  // Save (this song's notes as a PDF or a Word document), Preview, Print, Exit.
+  // File: Open / Save / Save As (all your songs, as one .json file),
+  // Export (this song's notes as a PDF or a Word document), Preview, Print, Exit.
   const WORD_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M7.5 12l1.5 6 1.5-4.5 1.5 4.5 1.5-6" stroke-width="1.4"/></svg>';
   const PDF_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 17v-4h1.5a1.2 1.2 0 0 1 0 2.4H8M13 13v4h1a2 2 0 0 0 0-4zM18 13h-2v4M16 15h1.5" stroke-width="1.2"/></svg>';
   builders.fileMenu = (menu) => {
+    const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     menu.append(
-      item({ html: `${ICON.open}<span>Import…</span>`, hint: key('O'), onPick: openFile }),
+      item({ html: `${ICON.open}<span>Open…</span>`, hint: key('O'), onPick: openFile }),
+      item({ html: `${ICON.save}<span>Save</span>`, hint: saveName ? `${esc(saveName)} · ${key('S')}` : key('S'), onPick: () => saveAll(false).catch((e) => toast(e.message, true)) }),
+      item({ html: `${ICON.save}<span>Save As…</span>`, hint: key('Shift+S'), onPick: () => saveAll(true).catch((e) => toast(e.message, true)) }),
+      sep(),
       item({
         html: `${ICON.exportJson}<span>Export</span>`,
         sub: (m) => {
-          m.appendChild(item({ html: '<span>All Songs (Backup)</span>', hint: '.json', onPick: () => exportFile().catch((e) => toast(e.message, true)) }));
-          if (window.FretGpExport) m.appendChild(item({ html: '<span>Tabs As Guitar Pro</span>', hint: '.gp3', onPick: window.FretGpExport }));
-        },
-      }),
-      sep(),
-      item({
-        html: `${ICON.save}<span>Save</span>`,
-        sub: (m) => {
-          m.appendChild(item({ html: `${PDF_ICON}<span>PDF</span>`, hint: key('S'), onPick: savePdf }));
+          m.appendChild(item({ html: `${PDF_ICON}<span>PDF</span>`, hint: '.pdf', onPick: savePdf }));
           if (window.FretDocx) m.appendChild(item({ html: `${WORD_ICON}<span>Word Document</span>`, hint: '.docx', onPick: () => { closeMenus(); window.FretDocx.save(); } }));
         },
       }),
@@ -1429,7 +1463,9 @@
     viewToggles.slice().sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).forEach((t) => {
       const g = t.group || 'other';
       if (g !== lastGroup) { menu.appendChild(sep()); lastGroup = g; }
-      menu.appendChild(item({ html: `${t.icon || ''}<span>${t.label}</span>`, selected: !!t.get(), onPick: () => t.set(!t.get()) }));
+      // (greyed out when it has nothing to show, e.g. no chords in the notes yet)
+      const off = typeof t.enabled === 'function' && !t.enabled();
+      menu.appendChild(item({ html: `${t.icon || ''}<span>${t.label}</span>`, selected: !!t.get(), disabled: off, hint: off && t.offHint ? t.offHint : '', onPick: () => t.set(!t.get()) }));
     });
   };
   // Day / Night / System: the icon at the top right
@@ -1452,7 +1488,8 @@
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 'o' && !e.shiftKey) { e.preventDefault(); openFile(); }
-    else if (k === 's' && !e.shiftKey) { e.preventDefault(); savePdf(); }
+    else if (k === 's' && !e.shiftKey) { e.preventDefault(); saveAll(false); }
+    else if (k === 's' && e.shiftKey) { e.preventDefault(); saveAll(true); }
     else if (k === 'p' && !e.shiftKey) { e.preventDefault(); printNotes(); }
     else if (k === '=' || k === '+') { e.preventDefault(); zoomIn(); }
     else if (k === '-' || k === '_') { e.preventDefault(); zoomOut(); }
@@ -1497,10 +1534,21 @@
           loadVideo(msg.videoId, msg.title);
         }
       });
-      let ctx = null;
-      try { ctx = await chrome.runtime.sendMessage({ type: 'mygc:getContext' }); } catch (_) {}
+      const ask = async () => { try { return await chrome.runtime.sendMessage({ type: 'mygc:getContext' }); } catch (_) { return null; } };
+      const ctx = await ask();
       if (ctx && ctx.tabId != null) ytTabId = ctx.tabId;
       await loadVideo(ctx && ctx.videoId, ctx && ctx.title);
+      // Just opened, the window may not know its YouTube tab yet: ask again for a few seconds
+      if (!(ctx && ctx.videoId)) {
+        (async () => {
+          for (let k = 0; k < 8; k++) {
+            await new Promise((r) => setTimeout(r, k < 3 ? 400 : 1000));
+            if (currentVideo && currentVideo !== GENERAL) return;       // a video arrived (mygc:video)
+            const again = await ask();
+            if (again && again.videoId) { if (again.tabId != null) ytTabId = again.tabId; loadVideo(again.videoId, again.title); return; }
+          }
+        })();
+      }
     } else {
       await loadVideo(testVideo);
     }

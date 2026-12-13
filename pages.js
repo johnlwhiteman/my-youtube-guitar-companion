@@ -1,13 +1,15 @@
-/* My YouTube Guitar Companion · page breaks, keeping song sections together, Tidy Up,
+/* My YouTube Guitar Companion · page breaks, keeping song sections together, Tidy,
  * and clean cut & paste.
  *
  * Edit ▸ Insert Page Break (Ctrl+Enter): the next line starts a new page when
  *        you print or save a PDF / Word document.
- * Edit ▸ Keep Song Sections On One Page (on by default): a song section ([Verse 1],
+ * Edit ▸ Keep Sections Intact (on by default): a song section ([Verse 1],
  *        [Chorus] … down to the next label) isn't split between two pages: if it
  *        would be, it starts on a new page. A chord line always stays with its lyric.
- * Edit ▸ Tidy Up: trailing spaces, stray spaces at the start of lines, extra empty
- *        lines, spaces inside [ labels ], empty formatting. One Undo puts it back.
+ * Edit ▸ Tidy ▸ All, or one part: Remove Leading Spaces (lines that line up keep
+ *        lining up), Remove Trailing Spaces (an empty line keeps its line, without
+ *        its spaces), Align Chords (onto the words under them), and Remove Extra
+ *        Empty Lines At The End (one is kept). One Undo puts it back.
  * Cut & paste: no stray space left at the start of a line, and a whole line
  *        pasted at the start of another goes in as its own line (no extra blank).
  */
@@ -64,7 +66,7 @@
   window.addEventListener('afterprint', () => unmark());
 
   // ---------------------------------------------------------------------------
-  // Tidy Up
+  // Tidy
   // ---------------------------------------------------------------------------
   function lastText(node) {
     const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -77,58 +79,149 @@
     while (w.nextNode()) if (w.currentNode.data) return w.currentNode;
     return null;
   }
-  function tidy() {
+  const WS = /[  \t]/;
+  const lineText = (b) => b.textContent.replace(/ /g, ' ');
+  const leadOf = (b) => /^[ \t]*/.exec(lineText(b))[0].length;
+  const has = (b, c) => b.classList && b.classList.contains(c);
+  const isAligned = (b) => has(b, 'fn-chordline') || has(b, 'fn-lyric') || has(b, 'fn-tab') || has(b, 'fn-strum');
+  // Take k characters off the start of a line (across its text nodes, keeping formatting)
+  function dropLeading(b, k) {
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    while (k > 0 && w.nextNode()) {
+      const t = w.currentNode, m = /^[  \t]*/.exec(t.data)[0].length, cut = Math.min(m, k);
+      if (cut) { t.data = t.data.slice(cut); k -= cut; }
+      if (t.data) break;
+    }
+  }
+
+  // ----- the parts of Tidy Up (each one is also in Edit ▸ Tidy on its own) -----
+  /** Spaces at the start of lines. Lines that line up with each other (a chord line and its
+   *  lyric, the lines of a tab or strum pattern) lose only the spaces they all have, so they
+   *  stay lined up. Returns how many lines changed. */
+  function removeLeading() {
+    let n = 0;
+    const blocks = [...editor.children];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.tagName === 'HR' || isBlank(b)) continue;
+      // a run of lines that must stay lined up
+      const run = [b];
+      if (isAligned(b)) {
+        const kind = has(b, 'fn-tab') ? 'fn-tab' : has(b, 'fn-strum') ? 'fn-strum' : 'pair';
+        let k = i + 1;
+        while (k < blocks.length && !isBlank(blocks[k])) {
+          const x = blocks[k];
+          if (kind === 'pair' ? !(has(x, 'fn-lyric') || has(x, 'fn-chordline')) : !has(x, kind)) break;
+          if (kind === 'pair' && has(x, 'fn-chordline') && run.some((r) => has(r, 'fn-lyric'))) break;   // the next pair
+          run.push(x); k++;
+        }
+        i = k - 1;
+      }
+      const cut = Math.min(...run.map((x) => (isBlank(x) ? Infinity : leadOf(x))));
+      if (cut > 0 && Number.isFinite(cut)) run.forEach((x) => { dropLeading(x, cut); n++; });
+    }
+    return n;
+  }
+  /** Spaces at the end of lines. An empty line with spaces on it keeps the line, without the spaces. */
+  function removeTrailing() {
+    let n = 0;
+    for (const b of editor.children) {
+      if (b.tagName === 'HR' || b.querySelector('img')) continue;
+      if (!lineText(b).trim()) {                                    // empty (or only spaces): keep the line
+        if (b.textContent.length && !isHead(b)) { b.textContent = ''; b.appendChild(document.createElement('br')); n++; }
+        continue;
+      }
+      let t;
+      while ((t = lastText(b)) && /[  \t]+$/.test(t.data)) { t.data = t.data.replace(/[  \t]+$/, ''); n++; if (t.data) break; t.remove(); }
+    }
+    return n;
+  }
+  /** Verse labels numbered 1, 2, 3 … from the top: [Verse 3] [Verse 1] → [Verse 1] [Verse 2].
+   *  Works for [Verse 2], Verse 2, Verse 2:, (Verse 2) and an unnumbered [Verse]. */
+  const VERSE_LBL = /^(\s*[[(]?\s*verse)(\s*(?:#|no\.?\s*)?\d*)(\s*[\])]?\s*:?\s*)$/i;
+  function numberVerses() {
+    let k = 0, n = 0;
+    for (const b of editor.children) {
+      if (isHead(b) || b.querySelector('img')) continue;
+      const m = VERSE_LBL.exec(lineText(b));
+      if (!m || !(isLabel(b) || window.FretSections && window.FretSections.isLabel(b))) continue;
+      k++;
+      const want = `${m[1]} ${k}${m[3]}`.replace(/^\s+/, '');
+      if (lineText(b) === want) continue;
+      const texts = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let t;
+      while ((t = w.nextNode())) texts.push(t);
+      if (texts.length) { texts[0].data = want; texts.slice(1).forEach((x) => { x.data = ''; }); } else b.textContent = want;
+      n++;
+    }
+    return { changed: n, verses: k };
+  }
+  /** Chords lined up with the words under them: a chord sitting over a space (or one
+   *  column off a word) moves onto the start of the nearest word, and chords never run
+   *  into each other. A chord placed in the middle of a word on purpose stays there. */
+  function alignChords() {
+    let n = 0;
+    for (const b of [...editor.children]) {
+      if (!has(b, 'fn-chordline')) continue;
+      const ly = b.nextElementSibling;
+      if (!ly || !has(ly, 'fn-lyric')) continue;
+      const line = lineText(b), lyr = lineText(ly);
+      const toks = []; const re = /\S+/g; let m;
+      while ((m = re.exec(line))) toks.push({ text: m[0], at: m.index });
+      if (!toks.length) continue;
+      const isStart = (p) => p >= 0 && p < lyr.length && lyr[p] !== ' ' && (p === 0 || lyr[p - 1] === ' ');
+      let moved = false;
+      for (const t of toks) {
+        const c = t.at;
+        if (c >= lyr.length || isStart(c)) continue;
+        const inWord = lyr[c] !== ' ' && c > 0 && lyr[c - 1] !== ' ';
+        // nearest word start: one to the left, or up to two to the right (over a space: up to three)
+        const tries = inWord ? [-1, 1] : [1, -1, 2, 3, -2];
+        for (const d of tries) if (isStart(c + d)) { t.at = c + d; moved = true; break; }
+      }
+      // keep at least one space between chords
+      for (let k = 1; k < toks.length; k++) {
+        const min = toks[k - 1].at + toks[k - 1].text.length + 1;
+        if (toks[k].at < min) { toks[k].at = min; moved = true; }
+      }
+      if (!moved) continue;
+      let out = '';
+      toks.forEach((t) => { out += ' '.repeat(Math.max(0, t.at - out.length)) + t.text; });
+      if (out !== line.replace(/\s+$/, '')) { b.textContent = out; n++; }
+    }
+    return n;
+  }
+  /** Empty lines at the very end: one is fine, more go. */
+  function trimEnd() {
+    let n = 0;
+    const blanks = [];
+    for (let b = editor.lastElementChild; b && isBlank(b); b = b.previousElementSibling) blanks.push(b);
+    blanks.slice(1).forEach((b) => { b.remove(); n++; });
+    return n;
+  }
+  const chordsShowing = () => !(window.FretChords && window.FretChords.isLyricsOnly && window.FretChords.isLyricsOnly());
+
+  /** Run one part (or all of them) as one Undo step, and say what changed. */
+  function runTidy(which) {
     E.closeMenus();
     classify();
-    let n = 0;
     const was = editor.innerHTML;
+    const done = [];
+    let verses = null;
     E.asOneStep(() => {
-      const blocks = [...editor.children];
-      // 1. each line: trailing spaces; stray spaces at the start of text lines (not chords,
-      //    tab, strum patterns, or a lyric lined up under chords); doubled spaces in text;
-      //    [ labels ] written neatly; empty formatting
-      for (const b of blocks) {
-        if (b.tagName === 'HR' || isHead(b) && !b.textContent.trim()) continue;
-        b.querySelectorAll('span, b, i, u, strong, em, font').forEach((s) => { if (!s.textContent && !s.querySelector('img, br') && !s.classList.contains('fn-loop')) { s.remove(); n++; } });
-        let t;
-        while ((t = lastText(b)) && /[  \t]+$/.test(t.data)) { const v = t.data.replace(/[  \t]+$/, ''); if (v === t.data) break; t.data = v; n++; if (v) break; }
-        const fixed = b.classList.contains('fn-chordline') || b.classList.contains('fn-tab') || b.classList.contains('fn-strum') || b.classList.contains('fn-lyric');
-        if (!fixed) {
-          const f = firstText(b);
-          if (f && /^[  \t]+/.test(f.data) && b.textContent.trim()) { f.data = f.data.replace(/^[  \t]+/, ''); n++; }
-          if (!isLabel(b)) {
-            const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-            while (w.nextNode()) { const v = w.currentNode.data.replace(/([^ \u00a0])[ \u00a0]{2,}(?=[^ \u00a0])/g, '$1 '); if (v !== w.currentNode.data) { w.currentNode.data = v; n++; } }
-          }
-        }
-        if (isLabel(b)) {
-          const m = /^\s*\[\s*([^\]]*?)\s*\]\s*$/.exec(b.textContent.replace(/ /g, ' '));
-          if (m && b.textContent !== `[${m[1]}]` && !b.querySelector('*')) { b.textContent = `[${m[1]}]`; n++; }
-        }
-      }
-      // 2. empty lines: none at the top (under the title) or the bottom, none right under a
-      //    label, at most one in a row, and one before each section label
-      const all = [...editor.children];
-      const content = all.filter((b) => !isBlank(b));
-      const before = new Map();               // block → empty lines wanted before it
-      for (let i = 0; i < content.length; i++) {
-        const b = content[i], prev = content[i - 1];
-        if (!prev || isHead(prev) || isBreak(prev) || isBreak(b)) { before.set(b, 0); continue; }
-        if (isLabel(prev)) { before.set(b, 0); continue; }
-        if (isLabel(b)) { before.set(b, 1); continue; }
-        // otherwise keep one empty line if there was at least one
-        let had = 0, x = b.previousElementSibling;
-        while (x && isBlank(x)) { had++; x = x.previousElementSibling; }
-        before.set(b, Math.min(1, had));
-      }
-      all.filter(isBlank).forEach((b) => { b.remove(); n++; });
-      for (const b of content) {
-        for (let k = 0; k < (before.get(b) || 0); k++) { const p = document.createElement('p'); p.appendChild(document.createElement('br')); b.before(p); n--; }
-      }
+      const all = which === 'all';
+      if (all || which === 'trailing') { if (removeTrailing()) done.push('trailing spaces'); }
+      // chords onto their words first, then the spaces in front of both can go
+      if ((all && chordsShowing()) || which === 'align') { classify(); if (alignChords()) done.push('chords lined up'); }
+      if (all || which === 'leading') { classify(); if (removeLeading()) done.push('leading spaces'); classify(); }
+      if (which === 'verses') { verses = numberVerses(); if (verses.changed) done.push('verse numbers'); }
+      if (all || which === 'end') { if (trimEnd()) done.push('empty lines at the end'); }
     });
     classify();
-    E.toast(editor.innerHTML !== was ? 'Tidied up: spaces and empty lines (Undo puts them back)' : 'Already tidy');
+    if (which === 'verses' && verses && !verses.verses) { E.toast('No verse labels in your notes (like [Verse 1]).'); return; }
+    if (which === 'align' && !chordsShowing()) E.toast('Chords are hidden (View ▸ Lyrics Only): they were lined up anyway.');
+    else E.toast(editor.innerHTML !== was ? `Tidied up: ${done.join(', ') || 'done'} (Undo puts it back)` : 'Already tidy');
   }
+  const tidy = () => runTidy('all');
 
   // ---------------------------------------------------------------------------
   // Cut & paste without stray spaces
@@ -188,13 +281,23 @@
   const prev = E.builders.editMenu;
   E.builders.editMenu = (menu) => {
     if (prev) prev(menu);
-    const tidyItem = E.item({ html: `${TIDY_ICON}<span>Tidy Up</span>`, onPick: tidy });
+    const tidyItem = E.item({
+      html: `${TIDY_ICON}<span>Tidy</span>`,
+      sub: (m) => m.append(
+        E.item({ html: '<span>All</span>', onPick: () => runTidy('all') }),
+        E.sep(),
+        E.item({ html: '<span>Remove Leading Spaces</span>', onPick: () => runTidy('leading') }),
+        E.item({ html: '<span>Remove Trailing Spaces</span>', onPick: () => runTidy('trailing') }),
+        E.item({ html: '<span>Align Chords</span>', onPick: () => runTidy('align') }),
+        E.item({ html: '<span>Remove Extra Empty Lines At The End</span>', onPick: () => runTidy('end') }),
+      ),
+    });
     const brk = E.item({ html: `${BREAK_ICON}<span>Insert Page Break</span>`, hint: E.key ? E.key('Enter') : 'Ctrl+Enter', onPick: insertPageBreak });
-    const keepItem = E.item({ html: `${KEEP_ICON}<span>Keep Song Sections On One Page</span>`, selected: keep, onPick: () => { keep = !keep; E.store.set({ keepParts: keep }).catch(() => {}); E.closeMenus(); E.toast(keep ? 'Song sections stay on one page: one that would be split starts on a new page when you print or save.' : 'Song sections can now be split between pages.'); } });
+    const keepItem = E.item({ html: `${KEEP_ICON}<span>Keep Sections Intact</span>`, selected: keep, onPick: () => { keep = !keep; E.store.set({ keepParts: keep }).catch(() => {}); E.closeMenus(); E.toast(keep ? 'Sections stay intact: one that would be split between pages starts on a new page when you print or save.' : 'Sections can now be split between pages.'); } });
     // after "Lines Between Lyrics" (or at the end)
     const anchor = [...menu.children].find((x) => /Guess the Key/.test(x.textContent)) || [...menu.children].find((x) => /Lyrics Only/.test(x.textContent));
     if (anchor && anchor.nextSibling) { anchor.after(tidyItem, brk, keepItem); } else menu.append(tidyItem, brk, keepItem);
   };
 
-  window.FretPages = { groups, mark, unmark, tidy, keep: () => keep, isBreak };
+  window.FretPages = { groups, mark, unmark, tidy, runTidy, removeLeading, removeTrailing, numberVerses, alignChords, keep: () => keep, isBreak };
 })();

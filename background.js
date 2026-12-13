@@ -113,7 +113,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     job = (async () => {
       const popup = (await getPopup()) || (await chrome.storage.session.get('pendingPopup')).pendingPopup;
       if (!popup) return null;
-      const tab = await chrome.tabs.get(popup.ytTabId).catch(() => null);
+      let tab = popup.ytTabId != null ? await chrome.tabs.get(popup.ytTabId).catch(() => null) : null;
+      // No YouTube tab known (Chrome reopened the window, or that tab was closed): use the
+      // one you're watching now, the active YouTube tab first, then the one used last.
+      if (!tab || !videoIdFromUrl(tab.url)) {
+        const yt = await bestYouTubeTab();
+        if (yt && (!tab || yt.id !== tab.id)) {
+          const live = await getPopup();
+          if (live) await bindPopupToTab(live, yt.id, yt.windowId);
+          tab = yt;
+        }
+      }
       return tab ? { tabId: tab.id, videoId: videoIdFromUrl(tab.url), title: tab.title } : null;
     })();
   } else {
@@ -258,6 +268,14 @@ async function openEditorWindow(tabId, windowId) {
   }, 6000);
 }
 
+/** The YouTube video tab you're most likely watching: an active one first, then the one used last. */
+async function bestYouTubeTab() {
+  const tabs = await chrome.tabs.query({ url: ['https://www.youtube.com/*', 'https://m.youtube.com/*'] }).catch(() => []);
+  const watch = tabs.filter((t) => videoIdFromUrl(t.url));
+  watch.sort((x, y) => (Number(y.active) - Number(x.active)) || (Number(!!y.audible) - Number(!!x.audible)) || ((y.lastAccessed || 0) - (x.lastAccessed || 0)));
+  return watch[0] || null;
+}
+
 async function bindPopupToTab(popup, tabId, windowId) {
   popup.ytTabId = tabId;
   if (windowId != null) popup.ytWindowId = windowId;
@@ -296,6 +314,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (!info.url && info.status !== 'complete' && !info.title) return;
   const popup = await getPopup();
   if (popup && popup.ytTabId === tabId) notifyVideo(tab);
+  else if (popup && popup.ytTabId == null && videoIdFromUrl(tab.url)) await bindPopupToTab(popup, tabId, tab.windowId);
 });
 
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
@@ -304,7 +323,8 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   updateAction(tabId, tab.url);
   // The editor window follows whichever YouTube tab is active next to it.
   const popup = await getPopup();
-  if (popup && popup.ytWindowId === windowId && popup.ytTabId !== tabId && YOUTUBE_RE.test(tab.url || '')) {
+  // (or any YouTube tab, when the window doesn't know its tab: e.g. Chrome reopened it)
+  if (popup && (popup.ytWindowId === windowId || popup.ytTabId == null) && popup.ytTabId !== tabId && YOUTUBE_RE.test(tab.url || '')) {
     await bindPopupToTab(popup, tabId, windowId);
   }
 });

@@ -9,22 +9,25 @@
 ## ✨ What it does
 
 - 🔁 **Looper:** A–B loops, 7–500% speed with the pitch kept, a pause between loops, and speed that climbs each time round.
+- 🎚️ **Pitch:** move the video up or down in half steps at the same speed: +1 brings a half-step-down song up to standard tuning.
 - 📝 **Your notes:** chords over lyrics, section labels ([Intro], [Verse 2], [Chorus]), fonts, colors, highlighter. Saved for each video, printable as PDF.
 - 💬 **Captions as lyrics:** drop the video's captions or subtitles into your notes as lyric lines.
 - 🎼 **Chord Editor:** a big chord library with every fingering, plus your own shapes. Any tuning, any capo.
 - 🌈 **Scale Editor:** scales and modes on the fretboard, by position, with the tab underneath.
-- 🎚️ **Tab Editor:** write riffs and solos as tab, with bends, slides and hammer-ons. Export to Guitar Pro.
-- ↕️ **Strum Editor:** strum patterns as counts with arrows *and* as music notation. Type a pattern like `D DU -U DU` and both follow. 30+ presets you can hear before you pick one, accents, mutes and rests.
+- 🎚️ **Tab Editor:** write riffs and solos as tab, with bends, slides and hammer-ons.
+- ↕️ **Strum Editor:** strum patterns as counts with arrows *and* as music notation. Type it as you'd write it, the count `1 + 2 + 3 + 4` over the strokes `D D D U D U D`, and both follow. Each song has its own time signature. 30+ presets you can hear before you pick one, accents, mutes and rests.
 - 🐱 **Metronome:** a lucky cat that waves on the beat. Tap or let it guess the BPM, and it follows the video's speed.
-- 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included.
-- 🎙️ **Mic Tuner:** tune by listening through your microphone, with a needle and big digital readout, for any instrument and tuning.
-- 🔑 **Note Finder:** play any note against the song, or let it play every note in turn, to find the key by ear.
-- 🔗 **Song Notes:** your own notes for each song, plus links with your labels (lesson, tabs, cover …) that open in a new window.
+- 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included, on a fretboard where the playing string vibrates.
+- 🎙️ **Mic Tuner:** tune by listening through your microphone, with a needle, a big digital readout and a fretboard showing where you're playing, for any instrument and tuning.
+- 🔗 **Song Notes:** click **Notes** for your comments on each song, notes and links (a name, a note, a link if you like; edit or delete them) and when it was saved and last updated.
 - 📺 **Chords on the video:** a small panel over the video with the song's chords and fingerings.
-- 💾 **Save, export and import:** a song as PDF or Word, every song to one backup file, and tabs to Guitar Pro (`.gp3`).
-- 🛟 **Auto backup:** every song is backed up by itself to your Downloads folder each day (the last 7 days kept), and **File ▸ Recover** brings them back.
+- 💾 **Open, Save, Save As, Export:** every song in one file you name (Save keeps writing to it), and any song exported as PDF or Word.
+- 🛟 **Auto backup:** every song is backed up by itself to your Downloads folder each day (the last 7 days kept). A fresh install picks up where you left off, and **File ▸ Recover** brings back any backup.
+- 🔎 **Find and replace:** whole words or any text, with every match highlighted.
+- 🔁 **Repeat parts:** put another copy of the chorus, or any verse, wherever you are.
 - 🎤 **Lyrics only:** hide the chords with one click, and space the lyrics one or two lines apart.
-- 🖨️ **Ready to print:** page breaks where you want them (Ctrl+Enter), each song section (verse, chorus …) kept on one page, and **Tidy Up** to clean stray spaces and empty lines.
+- 🖨️ **Ready to print:** page breaks where you want them (Ctrl+Enter), each section (verse, chorus …) kept intact on one page, and **Tidy** to clean stray spaces, line the chords up with the words and trim extra empty lines.
+- 🎬 **Intro & outro ideas:** ways to start and end the song in eight styles (pop, rock, blues, country, ballad, reggae, funk, jazz), each with its strum pattern, worked out from the song's key and chords. Hear them on your instrument and tuning, then put them in your notes.
 - 🗝️ **Guess the key:** from the chords in your notes, with what it sounds like with a capo.
 
 ![The companion: loops, chords over lyrics and the song's chord charts](docs/screenshots/main.png)
@@ -35,8 +38,8 @@
 2. **Open a song on YouTube** and click the lucky-cat icon in Chrome's toolbar. The companion opens beside the video.
 3. **Take notes:** type chords on one line and the lyrics under it, or use **Edit ▸ Insert Captions/Subtitles**.
 4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Lower **Speed** to slow it down without changing the pitch.
-5. **Open the tools:** **Edit** has the Chord, Scale, Tab and Strum editors; **Tools** opens Loops, the Metronome, Tuner, Mic Tuner and Note Finder (each in its own little window).
-6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Export ▸ All Songs** saves every song to one file (**Import** reads it back); **File ▸ Save** makes a PDF or Word document of a song.
+5. **Open the tools:** **Edit** has the Chord, Scale, Tab and Strum editors; **Tools** opens Loops, the Metronome, Tuner and Mic Tuner (each in its own little window).
+6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Save** saves every song to one file you pick (**Open** reads it back); **File ▸ Export** makes a PDF or Word document of a song.
 
 Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
 
@@ -58,7 +61,7 @@ Scales and modes across the whole neck or one position at a time, with the tab u
 ![Scale Editor](docs/screenshots/scale-editor.png)
 
 ### Tab Editor
-Write tab like text, measure by measure. Insert it into your notes or export it to Guitar Pro.
+Write tab like text, measure by measure. Insert it into your notes.
 
 ![Tab Editor](docs/screenshots/tab-editor.png)
 
@@ -67,16 +70,16 @@ The counts with arrows above and the same pattern in music notation below. Edit 
 
 ![Strum Editor](docs/screenshots/strum-editor.png)
 
-### Metronome, Tuner and Note Finder
+### Metronome and Tuner
 Small windows you can move anywhere and close when you're done.
 
 | 🐱 Metronome | 🎯 Tuner |
 |---|---|
 | ![Metronome](docs/screenshots/metronome.png) | ![Tuner](docs/screenshots/tuner.png) |
 
-**🔑 Note Finder**
+## 🛠️ Updating, or something not working?
 
-![Note Finder](docs/screenshots/key-finder.png)
+After updating or reloading the extension, close the My YouTube Guitar Companion window and reload your YouTube tabs, or just restart Chrome: tabs that were already open keep the old copy running until then. Do the same if something seems stuck (no video showing, the speed or pitch not changing). Your songs are safe: they stay in Chrome and are backed up to your Downloads folder by themselves.
 
 ## 🔒 Privacy
 

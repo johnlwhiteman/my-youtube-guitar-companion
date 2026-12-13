@@ -4,7 +4,7 @@
  *        Insert Loop ▸ <this video's loops> · Insert Tab ▸ <this song's tabs>
  *        Insert Section ▸ Intro · Verse · Verse # · Chorus · Pre-Chorus · Bridge · Solo · Outro
  *        (also the Section dropdown on the formatting toolbar) · Renumber Verses
- *        Lowercase · Uppercase · Capitalize · Remove Trailing Spaces (selection, or everything)
+ * File ▸ Transformations ▸ Lowercase · Uppercase · Capitalize (selection, or everything)
  * Right-click in the notes: My YouTube Guitar Companion ▸ the same three (background.js builds it).
  */
 (() => {
@@ -63,10 +63,68 @@
     });
     E.toast(changed ? `Renumbered ${changed} verse${changed === 1 ? '' : 's'} (${labels.length} in all)` : `Your ${labels.length} verse${labels.length === 1 ? ' is' : 's are'} already numbered 1–${labels.length}`);
   }
+  // ---------------------------------------------------------------------------
+  // Insert Chorus / Insert Verse ▸ Verse 1, Verse 2 …: a copy of that part of the song
+  // (its label and every line down to the next label) at the cursor. There once the
+  // chorus or a verse has been written.
+  // ---------------------------------------------------------------------------
+  const isLbl = (b) => b.classList.contains('fn-section') || (window.FretSections && window.FretSections.isLabel(b));
+  const blankBlock = (b) => !/^H[1-6]$/.test(b.tagName) && b.tagName !== 'HR' && !b.textContent.replace(/\u00a0/g, ' ').trim() && !b.querySelector('img, hr');
+  function songParts() {
+    if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
+    const kids = [...editorEl.children], parts = [];
+    for (let i = 0; i < kids.length; i++) {
+      if (!isLbl(kids[i])) continue;
+      const blocks = [kids[i]];
+      for (let k = i + 1; k < kids.length && !isLbl(kids[k]) && !/^H[1-6]$/.test(kids[k].tagName) && kids[k].tagName !== 'HR'; k++) blocks.push(kids[k]);
+      while (blocks.length > 1 && blankBlock(blocks[blocks.length - 1])) blocks.pop();
+      if (blocks.length < 2) continue;                         // just a label: nothing written yet
+      parts.push({ label: blocks[0].textContent.replace(/\u00a0/g, ' ').trim(), blocks });
+    }
+    const chorus = parts.find((p) => /chorus/i.test(p.label) && !/pre|post/i.test(p.label)) || null;
+    const seen = new Set();
+    const verses = parts.filter((p) => /verse/i.test(p.label) && !seen.has(p.label.toLowerCase()) && seen.add(p.label.toLowerCase()));
+    return { chorus, verses };
+  }
+  function insertPart(part) {
+    E.closeMenus();
+    if (!part) return;
+    const r = caret();
+    let at = r ? r.startContainer : null;
+    while (at && at.parentNode !== editorEl) at = at.parentNode;
+    const clones = part.blocks.map((b) => b.cloneNode(true));
+    E.asOneStep(() => {
+      const blank = () => { const p = document.createElement('p'); p.appendChild(document.createElement('br')); return p; };
+      let after;
+      if (!at) { if (editorEl.lastElementChild && !blankBlock(editorEl.lastElementChild)) editorEl.appendChild(blank()); clones.forEach((c) => editorEl.appendChild(c)); after = clones[clones.length - 1]; }
+      else if (blankBlock(at)) {
+        const pv = at.previousElementSibling;
+        if (pv && !blankBlock(pv) && !/^H[1-6]$/.test(pv.tagName)) at.before(blank());      // an empty line between parts
+        clones.forEach((c) => at.before(c)); after = clones[clones.length - 1];
+      }
+      else { const b0 = blank(); at.after(b0); b0.after(...clones); after = clones[clones.length - 1]; }
+      if (!after.nextElementSibling || !blankBlock(after.nextElementSibling)) after.after(blank());
+      const nx = after.nextElementSibling;
+      const rr = document.createRange(); rr.setStart(nx, 0); rr.collapse(true);
+      const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(rr);
+    });
+    if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
+    clones[0].scrollIntoView({ block: 'nearest' });
+    E.toast(`${part.label} inserted (${part.blocks.length - 1} line${part.blocks.length === 2 ? '' : 's'})`);
+  }
+
   // Space the whole song evenly: `n` empty lines between lines of lyrics (a chord line
   // stays right over its lyric), n + 1 before each section label, none right under a
   // label, and none inside a tab, a strum pattern or a row of pictures. One Undo puts it back.
-  function spaceLines(n) {
+  // View ▸ Lines Between Lyrics / Lines Between Sections: remembered, and used together
+  let spacing = { lyrics: 1, sections: 2 };
+  E.store.get('spacing').then((r) => { const v = r && r.spacing; if (v && Number.isInteger(v.lyrics) && Number.isInteger(v.sections)) spacing = v; }).catch(() => {});
+  function setSpacing(patch) {
+    spacing = { ...spacing, ...patch };
+    E.store.set({ spacing }).catch(() => {});
+    spaceLines(spacing.lyrics, spacing.sections);
+  }
+  function spaceLines(n, sec = n + 1) {
     E.closeMenus();
     if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
     const all = [...editorEl.children];
@@ -75,6 +133,7 @@
     if (!content.length) { E.toast('Nothing to space yet.'); return; }
     const kind = (b) => {
       if (/^H[1-6]$/.test(b.tagName)) return 'head';
+      if (b.classList.contains('fn-details')) return 'details';
       const c = b.classList;
       if (c.contains('fn-section')) return 'section';
       if (c.contains('fn-chordline')) return 'chord';
@@ -85,8 +144,9 @@
     };
     const gapBefore = (prev, cur) => {
       const a = kind(prev), k = kind(cur);
-      if (a === 'head') return k === 'section' ? 0 : 0;
-      if (k === 'section') return n + 1;
+      if (a === 'head') return 0;
+      if (a === 'details') return 1;                                   // one empty line under the details line
+      if (k === 'section') return sec;
       if (a === 'section' || a === 'chord') return 0;              // a label over its part, a chord over its words
       if (a === k && (k === 'tab' || k === 'strum' || k === 'pic')) return 0;
       return n;
@@ -99,7 +159,8 @@
         for (let k = 0; k < g; k++) { const p = document.createElement('p'); p.appendChild(document.createElement('br')); content[i].before(p); changed++; }
       }
     });
-    E.toast(n === 0 ? 'No empty lines between lyrics; one before each section' : `${n === 1 ? 'One empty line' : 'Two empty lines'} between lyrics; ${n + 1} before each section`);
+    const words = ['No', 'One', 'Two', 'Three'];
+    E.toast(`${words[n]} empty line${n === 1 ? '' : 's'} between lyrics; ${words[sec].toLowerCase()} before each section`);
   }
   // Edit ▸ Guess the Key: from the chords in your notes
   function showKey() {
@@ -201,18 +262,12 @@
   };
   const SECTION_ICON = '<svg viewBox="0 0 24 24"><path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5" /></svg>';
   const CASE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18l4.5-12L12 18M4.6 14h5.8"/><path d="M15 12.5a2.5 2.5 0 1 1 0 3.5M20 10v8"/></svg>';
-  const TRIM_ICON = '<svg viewBox="0 0 24 24"><path d="M3 7h11M3 12h8M3 17h11"/><path d="M17 9l4 4M21 9l-4 4" /></svg>';
 
   E.builders.editMenu = (menu) => {
     const ls = loops(), ts = tabs();
+    const parts = songParts();
     const r = caret();
-    const scope = r && !r.collapsed ? 'Selection' : 'All';
     // Lines Between Lyrics ▸ None / One / Two (section labels get one more)
-    const gapItem = E.item({
-      html: '<svg viewBox="0 0 24 24"><path d="M4 5h16M4 19h16"/><path d="M12 8v8M9.5 10.5L12 8l2.5 2.5M9.5 13.5L12 16l2.5-2.5"/></svg><span>Lines Between Lyrics</span>',
-      sub: (m) => [[0, 'None', 'one before sections'], [1, 'One Line', 'two before sections'], [2, 'Two Lines', 'three before sections']]
-        .forEach(([n, label, hint]) => m.appendChild(E.item({ html: `<span>${label}</span>`, hint, onPick: () => spaceLines(n) }))),
-    });
     // Select All: everything in your notes
     menu.append(E.item({
       html: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg><span>Select All</span>', hint: 'Ctrl+A',
@@ -226,12 +281,6 @@
       },
     }), E.sep());
     const FC = window.FretChords;
-    const lyr = FC && FC.setLyricsOnly ? E.item({
-      html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: FC.isLyricsOnly(),
-      onPick: () => { E.closeMenus(); const on = !FC.isLyricsOnly(); FC.setLyricsOnly(on); if (on) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). Edit ▸ Lyrics Only again shows them.'); },
-    }) : null;
-    menu.append(gapItem);
-    if (lyr) menu.append(lyr);
     if (FC && FC.guessKey) menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess the Key</span>', onPick: showKey }));
     menu.append(E.sep());
     menu.append(
@@ -249,13 +298,52 @@
         sub: (m) => strums().forEach((t) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(t.name)}</span>`, onPick: () => insertStrum(t.id) }))),
       }),
       E.item({ html: `${SECTION_ICON}<span>Insert Section</span>`, sub: sectionItems }),
+      E.item({ html: `${SECTION_ICON}<span>Insert Chorus</span>`, disabled: !parts.chorus, hint: parts.chorus ? '' : 'Write the chorus first', onPick: () => insertPart(parts.chorus) }),
+      E.item({
+        html: `${SECTION_ICON}<span>Insert Verse</span>`, disabled: !parts.verses.length, hint: parts.verses.length ? '' : 'Write a verse first',
+        sub: (m) => parts.verses.forEach((v) => m.appendChild(E.item({ html: `<span class="sub-name">${esc(v.label.replace(/^[[(]\s*|\s*[\])]?\s*:?$/g, ''))}</span>`, hint: `${v.blocks.length - 1} lines`, onPick: () => insertPart(v) }))),
+      }),
       E.item({ html: `${SECTION_ICON}<span>Renumber Verses</span>`, onPick: renumberVerses }),
       E.sep(),
-      E.item({ html: `${CASE_ICON}<span>Lowercase</span>`, hint: scope, onPick: () => E.transformText('lower') }),
-      E.item({ html: `${CASE_ICON}<span>Uppercase</span>`, hint: scope, onPick: () => E.transformText('upper') }),
-      E.item({ html: `${CASE_ICON}<span>Capitalize</span>`, hint: scope, onPick: () => E.transformText('cap') }),
-      E.item({ html: `${TRIM_ICON}<span>Remove Trailing Spaces</span>`, hint: scope, onPick: () => E.transformText('trim') }),
+      transformItem(),
     );
+  };
+  // Edit ▸ Transformations ▸ Lowercase / Uppercase / Capitalize (the selection, or all of it)
+  function transformItem() {
+    const r = caret();
+    const scope = r && !r.collapsed ? 'Selection' : 'All';
+    return E.item({
+      html: `${CASE_ICON}<span>Transformations</span>`,
+      sub: (m) => m.append(
+        E.item({ html: '<span>Lowercase</span>', hint: scope, onPick: () => E.transformText('lower') }),
+        E.item({ html: '<span>Uppercase</span>', hint: scope, onPick: () => E.transformText('upper') }),
+        E.item({ html: '<span>Capitalize</span>', hint: scope, onPick: () => E.transformText('cap') }),
+      ),
+    });
+  }
+  // View ▸ Lyrics Only · Lines Between Lyrics ▸ · Lines Between Sections ▸
+  const GAP_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5h16M4 19h16"/><path d="M12 8v8M9.5 10.5L12 8l2.5 2.5M9.5 13.5L12 16l2.5-2.5"/></svg>';
+  const prevView = E.builders.viewMenu;
+  E.builders.viewMenu = (menu) => {
+    if (prevView) prevView(menu);
+    const FC = window.FretChords;
+    const items = [E.sep()];
+    if (FC && FC.setLyricsOnly) items.push(E.item({
+      html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: FC.isLyricsOnly(),
+      onPick: () => { E.closeMenus(); const on = !FC.isLyricsOnly(); FC.setLyricsOnly(on); if (on) E.toast('Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). View ▸ Lyrics Only again shows them.'); },
+    }));
+    const words = ['None', 'One Line', 'Two Lines', 'Three Lines'];
+    items.push(E.item({
+      html: `${GAP_ICON}<span>Lines Between Lyrics</span>`,
+      sub: (m) => [0, 1, 2].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.lyrics === n, onPick: () => setSpacing({ lyrics: n }) }))),
+    }));
+    items.push(E.item({
+      html: `${GAP_ICON}<span>Lines Between Sections</span>`,
+      sub: (m) => [0, 1, 2, 3].forEach((n) => m.appendChild(E.item({ html: `<span>${words[n]}</span>`, selected: spacing.sections === n, onPick: () => setSpacing({ sections: n }) }))),
+    }));
+    // after Zoom (before the show/hide toggles)
+    const zo = [...menu.children].find((x) => /Zoom Out/.test(x.textContent));
+    if (zo) zo.after(...items); else menu.append(...items);
   };
   E.builders.toolsMenu = (menu) => {
     menu.append(

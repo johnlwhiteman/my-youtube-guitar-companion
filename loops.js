@@ -11,12 +11,14 @@
   const SPEED = { min: 7, max: 500, step: 5 };     // % (Chrome can't go below 6.25%)
   const PAUSE = { min: 0, max: 60, step: 0.5 };    // seconds
   const STEP = { min: 1, max: 100, step: 5 };      // % change per loop (direction comes from From → To)
+  const PITCH = { min: -12, max: 12, step: 1 };    // semitones (half steps) the video is moved up or down
   const NUDGE = 0.1;                               // seconds (Shift = 1 s)
   // bpm / beats: the metronome (metronome.js), saved with the song and with each loop.
-  const DEFAULTS = { a: null, b: null, on: true, speedOn: true, speed: 100, pause: 0, rampOn: false, rampFrom: 50, rampTo: 100, rampStep: 5, rampRepeat: false, bpm: 120, beats: 4 };
-  const KEYS = ['a', 'b', 'on', 'speedOn', 'speed', 'pause', 'rampOn', 'rampFrom', 'rampTo', 'rampStep', 'rampRepeat', 'bpm', 'beats'];
+  const DEFAULTS = { a: null, b: null, on: true, speedOn: true, speed: 100, pause: 0, rampOn: false, rampFrom: 50, rampTo: 100, rampStep: 5, rampRepeat: false, bpm: 120, beats: 4, pitch: 0 };
+  const KEYS = ['a', 'b', 'on', 'speedOn', 'speed', 'pause', 'rampOn', 'rampFrom', 'rampTo', 'rampStep', 'rampRepeat', 'bpm', 'beats', 'pitch'];
   // Loops saved before the metronome have no BPM: they keep whatever the metronome is set to.
-  const METRO_KEYS = ['bpm', 'beats'];
+  // Song-wide settings: a saved loop without them leaves them as they are
+  const METRO_KEYS = ['bpm', 'beats', 'pitch'];
 
   let videoKey = null;                                             // storage key for this video
   let data = { loops: [], selectedId: null, cur: { ...DEFAULTS } };
@@ -192,6 +194,7 @@
     pause: { input: 'lpPause', spec: PAUSE, show: (v) => `${v}s`, parse: (s) => parseFloat(String(s).replace(/s(ec)?/i, '')), hint: 'Delay: 0–60 seconds' },
     rampFrom: { input: 'lpRampFrom', spec: SPEED, show: (v) => `${v}%`, parse: (s) => parseFloat(String(s).replace('%', '')), hint: 'Start speed: 7–500%' },
     rampTo: { input: 'lpRampTo', spec: SPEED, show: (v) => `${v}%`, parse: (s) => parseFloat(String(s).replace('%', '')), hint: 'End speed: 7–500%' },
+    pitch: { input: 'lpPitch', spec: PITCH, show: (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'), parse: (s) => parseFloat(String(s).replace(/[−–]/g, '-').replace(/[^\d.+-]/g, '')), hint: 'Pitch: −12 to +12 half steps' },
     rampStep: { input: 'lpRampStep', spec: STEP, show: (v) => `${v}%`, parse: (s) => parseFloat(String(s).replace(/[%+−-]/g, '')), hint: 'Change per loop: 1–100%' },
   };
   const roundTo = (v, step) => Math.round(v / step) * step;
@@ -206,12 +209,20 @@
     data.cur[name] = Math.round(value * 100) / 100;
     changed();
   }
-  function stepField(name, dir, big) {
+  function stepField(name, dir, big, fromKeys = false) {
     const f = FIELDS[name];
+    // − / + while the box still has the cursor: take what's typed there first (and let go
+    // of the box, which would otherwise keep showing the old number and put it back)
+    const inp = $(f.input);
+    if (inp && !fromKeys && document.activeElement === inp) inp.blur();
     const step = f.spec.step * (big ? 5 : 1);
-    const v = Math.max(f.spec.min, Math.min(f.spec.max, roundTo(data.cur[name] + dir * step, f.spec.step) || f.spec.min));
+    const was = Number.isFinite(data.cur[name]) ? data.cur[name] : DEFAULTS[name];
+    let v = roundTo(was + dir * step, f.spec.step);
+    if (!Number.isFinite(v)) v = DEFAULTS[name];
+    v = Math.max(f.spec.min, Math.min(f.spec.max, v));                  // (0 is a real value: Pitch goes −1, 0, +1)
     data.cur[name] = Math.round(v * 100) / 100;
     changed();
+    if (fromKeys && inp) inp.value = f.show(data.cur[name]);       // ↑ / ↓ in the box: show the new number there
   }
 
   // Buttons that repeat while held (− / +).
@@ -249,7 +260,7 @@
       const v = f.parse($(f.input).value);
       if (v === data.cur[name]) return render();
       setField(name, v);
-    }, (d, big) => stepField(name, d, big));
+    }, (d, big) => stepField(name, d, big, true));
   });
 
   $('lpOn').addEventListener('click', () => { data.cur.on = !data.cur.on; changed(); });
@@ -531,6 +542,8 @@
     Object.entries(FIELDS).forEach(([name, f]) => {
       if (document.activeElement !== $(f.input)) $(f.input).value = f.show(c[name]);
     });
+    const pf = document.querySelector('.lp-pitch');
+    if (pf) pf.classList.toggle('shifted', !!c.pitch);
     renderLive();
     window.dispatchEvent(new Event('mygc:loop-changed'));   // the metronome follows the loop's BPM
   }
@@ -568,6 +581,9 @@
     // Not hearing from the YouTube page: say so instead of failing silently.
     let lost = open && E.hasChrome && Date.now() - lastStatusAt > 6000;
     if (lost) info = 'Can’t reach the video – reload the YouTube tab';
+    else if (status && c.pitch && status.pitchState === 'blocked') info = 'Click the YouTube video once to change its pitch';
+    else if (status && status.pitchState === 'reload') info = 'Reload the YouTube tab once to change the pitch (the extension was updated)';
+    else if (status && c.pitch && status.pitchState === 'failed') info = '⚠ The pitch of this video can’t be changed';
     else if (status && status.conflict) { info = `Speed held by ${status.other || 'another extension'}`; lost = true; }
     const err = Date.now() < errUntil;
     if (err) info = errMsg;
@@ -715,7 +731,7 @@
     const v = videos[id];
     if (!v) return;
     delete videos[id];
-    await E.store.remove([`loops:${id}`, `snap:${id}`, `toolbox:${id}`, `tuning:${id}`, `instrument:${id}`, `tabs:${id}`, `capo:${id}`, `info:${id}`, `strums:${id}`]);
+    await E.store.remove([`loops:${id}`, `snap:${id}`, `toolbox:${id}`, `tuning:${id}`, `instrument:${id}`, `tabs:${id}`, `capo:${id}`, `time:${id}`, `info:${id}`, `strums:${id}`]);
     if (id === E.getVideo()) {             // the one you're on: its loops go too
       data = { loops: [], selectedId: null, cur: { ...data.cur, a: null, b: null } };
       changed();

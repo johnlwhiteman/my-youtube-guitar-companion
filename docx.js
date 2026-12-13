@@ -106,7 +106,8 @@
   }
   async function documentXml(media) {
     const body = [];
-    const blocks = [...editor.children];
+    const hideDetails = document.documentElement.classList.contains('hide-details');
+    const blocks = [...editor.children].filter((b) => !(hideDetails && b.classList.contains('fn-details')));
     // keep each part (a section, or a verse) on one page: "keep with next" on all but its last line
     const keepNext = new Set();
     const P = window.FretPages;
