@@ -461,7 +461,14 @@
     if (n === editor) n = editor.childNodes[Math.max(0, at.startOffset - 1)] || null;
     if (n && n.nodeType === 3) n = n.parentElement;
     const block = n && n.closest && n.closest('#editor > *');
-    if (block && block.textContent.trim()) document.execCommand('insertParagraph');
+    if (block && block.textContent.trim()) { document.execCommand('insertParagraph'); return; }
+    // a truly empty line (no <br> in it): Chrome would type into the line above, so give it one
+    if (block && !block.querySelector('br, img, hr')) {
+      block.appendChild(document.createElement('br'));
+      const r = document.createRange();
+      r.setStart(block, 0); r.collapse(true);
+      s.removeAllRanges(); s.addRange(r);
+    }
   }
   // ---------------------------------------------------------------------------
   // Edit ▸ Lowercase / Uppercase / Capitalize / Remove Trailing Spaces
@@ -642,38 +649,53 @@
     if (sub) {
       // A submenu opens beside the item (hover or click)
       b.setAttribute('aria-haspopup', 'menu');
-      const show = () => { if (!b.disabled) openSub(b, sub); };
+      // (a submenu inside a submenu opens one level further out)
+      const show = () => { if (!b.disabled) openSub(b, sub, levelOf(b) + 1); };
       b.addEventListener('mouseenter', show);
       b.addEventListener('click', show);
       return b;
     }
-    b.addEventListener('mouseenter', () => { if (b.parentElement !== subMenu) closeSub(); });
+    b.addEventListener('mouseenter', () => closeSub(levelOf(b) + 1));
     b.addEventListener('click', () => { closeMenus(); onPick(); });
     return b;
   }
   const SUB_SVG = '<svg class="sub-arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
-  const subMenu = document.createElement('div');
-  subMenu.className = 'menu sub-menu';
-  subMenu.setAttribute('role', 'menu');
-  document.body.appendChild(subMenu);
-  function openSub(anchor, build) {
-    if (subMenu.anchor === anchor && subMenu.classList.contains('open')) return;
-    closeSub();
-    subMenu.textContent = '';
-    build(subMenu);
-    subMenu.classList.add('open');
-    subMenu.anchor = anchor;
+  // Submenus, one per level (Edit ▸ From Another Video ▸ Chorus ▸ a song)
+  const subMenus = [];
+  const subAt = (lvl) => {
+    while (subMenus.length < lvl) {
+      const m = document.createElement('div');
+      m.className = 'menu sub-menu';
+      m.setAttribute('role', 'menu');
+      m.dataset.level = String(subMenus.length + 1);
+      document.body.appendChild(m);
+      subMenus.push(m);
+    }
+    return subMenus[lvl - 1];
+  };
+  const subMenu = subAt(1);
+  const levelOf = (b) => { const m = b.closest('.sub-menu'); return m ? +m.dataset.level : 0; };
+  function openSub(anchor, build, lvl = 1) {
+    const sm = subAt(lvl);
+    if (sm.anchor === anchor && sm.classList.contains('open')) return;
+    closeSub(lvl);
+    sm.textContent = '';
+    build(sm);
+    sm.classList.add('open');
+    sm.anchor = anchor;
     anchor.classList.add('sub-open');
     const a = anchor.getBoundingClientRect();
-    const w = subMenu.offsetWidth, hgt = subMenu.offsetHeight;
+    const w = sm.offsetWidth, hgt = sm.offsetHeight;
     const left = a.right + 2 + w > window.innerWidth - 4 ? Math.max(4, a.left - w - 2) : a.right + 2;
-    subMenu.style.left = `${left}px`;
-    subMenu.style.top = `${Math.max(4, Math.min(a.top - 5, window.innerHeight - hgt - 6))}px`;
+    sm.style.left = `${left}px`;
+    sm.style.top = `${Math.max(4, Math.min(a.top - 5, window.innerHeight - hgt - 6))}px`;
   }
-  function closeSub() {
-    if (subMenu.anchor) subMenu.anchor.classList.remove('sub-open');
-    subMenu.anchor = null;
-    subMenu.classList.remove('open');
+  function closeSub(from = 1) {
+    subMenus.slice(from - 1).forEach((sm) => {
+      if (sm.anchor) sm.anchor.classList.remove('sub-open');
+      sm.anchor = null;
+      sm.classList.remove('open');
+    });
   }
   function group(label) {
     const d = document.createElement('div');
@@ -766,7 +788,7 @@
   }
 
   document.addEventListener('mousedown', (e) => {
-    if (openMenu && !openMenu.contains(e.target) && !subMenu.contains(e.target) && !(openMenu.anchor && openMenu.anchor.contains(e.target))) closeMenus();
+    if (openMenu && !openMenu.contains(e.target) && !subMenus.some((m) => m.contains(e.target)) && !(openMenu.anchor && openMenu.anchor.contains(e.target))) closeMenus();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -1035,10 +1057,13 @@
   const PICKER_ID = 'mygc';   // the picker remembers the last folder per id
   const FILE_TYPES = [{ description: 'My YouTube Guitar Companion backup (.json)', accept: { 'application/json': ['.json'] } }];
 
+  let openedHandle = null;   // the file File ▸ Open read (Save then writes back to it)
   async function pickImportFile() {
+    openedHandle = null;
     if (window.showOpenFilePicker) {
       try {
         const [h] = await window.showOpenFilePicker({ id: PICKER_ID, types: FILE_TYPES, multiple: false });
+        openedHandle = h;
         return await h.getFile();
       } catch (e) {
         if (e.name === 'AbortError') return null;
@@ -1082,8 +1107,8 @@
   // ---- Save / Save As: everything (all your songs and settings) in one .json file.
   // Save writes to the file you picked last time (Save As picks it: where, and its name);
   // the first Save asks, like any program.
-  const DEFAULT_NAME = 'My YouTube Guitar Companion.json';
-  let saveName = '';                         // the file Save writes to (shown in the File menu)
+  const DEFAULT_NAME = 'My-YouTube-Guitar-Companion.json';   // default names: no spaces, dashes between words
+  let saveName = '';                         // the file Save writes to
   if (hasChrome) store.get('saveFileName').then((r) => { saveName = (r && r.saveFileName) || ''; }).catch(() => {});
   // The picked file is remembered in IndexedDB (a file handle can't go in chrome.storage)
   function idb() {
@@ -1105,11 +1130,56 @@
     await w.write(json);
     await w.close();
   }
+  // Your file's name is kept exactly as it is; only the first-time default has dashes.
+  const suggestName = () => saveName || DEFAULT_NAME;
   function rememberName(name) { saveName = name; if (hasChrome) store.set({ saveFileName: name }).catch(() => {}); }
+  // Docked in the YouTube page, Chrome won't let this frame show the file explorer or
+  // write to your file: the YouTube page around it does (content.js), on your click.
+  const fileReqs = new Map();
+  const fileAcks = new Set();
+  function viaPage(op, extra = {}) {
+    const reqId = `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    return new Promise((resolve) => {
+      fileReqs.set(reqId, resolve);
+      toParent({ mygc: 'file', reqId, op, ...extra });
+      // the YouTube page answers at once; no answer: it still runs the extension from before an update
+      setTimeout(() => {
+        if (fileAcks.has(reqId) || !fileReqs.has(reqId)) { fileAcks.delete(reqId); return; }
+        fileReqs.delete(reqId);
+        resolve({ error: 'the YouTube page needs a refresh after the extension was updated. Refresh the YouTube tab (F5), then try again.' });
+      }, 1500);
+    });
+  }
+  if (DOCKED) {
+    window.addEventListener('message', (e) => {
+      if (e.source !== window.parent || e.origin !== PARENT_ORIGIN) return;
+      const d = e.data || {};
+      if (d.mygc === 'file-ack') { fileAcks.add(d.reqId); return; }
+      if (d.mygc !== 'file' || !fileReqs.has(d.reqId)) return;
+      const done = fileReqs.get(d.reqId); fileReqs.delete(d.reqId);
+      done(d.result && typeof d.result === 'object' ? d.result : { error: 'No answer' });
+    });
+  }
+  // Where Save writes: { kind: 'downloads' } (a file in Downloads, overwritten with no
+  // prompt), 'handle' (a file you picked here), 'page' (picked while docked), or 'none'.
+  const setSaveTarget = (kind) => store.set({ saveTarget: { kind } }).catch(() => {});
+  const AB = () => window.FretAutoBackup || null;
   async function saveAll(as = false) {
     closeMenus();
     const data = await backupData();
     const json = JSON.stringify(data, null, 2);
+    // Save: back to the file your songs were loaded from, when it's in Downloads
+    if (!as && AB() && AB().saveToTarget) {
+      const r = await AB().saveToTarget(json).catch((e) => ({ error: e.message }));
+      if (r && r.ok) { rememberName(r.name); return; }
+      if (r && r.error) toast(`${r.error} Pick where to save it.`, true);
+    }
+    if (DOCKED) {
+      const r = await viaPage(as ? 'saveas' : 'save', { json, name: suggestName() });
+      if (r.ok) { rememberName(String(r.name || '')); await setSaveTarget('page'); }
+      else if (r.error) toast(`Save failed: ${r.error}`, true);
+      return;
+    }
     const done = () => {};                     // (no message, and no download bubble)
     try {
       // Save: the same file again (Chrome may ask once to let the companion write to it)
@@ -1118,25 +1188,30 @@
         if (h) {
           let ok = (await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
           if (!ok) ok = (await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
-          if (ok) { await writeTo(h, json); rememberName(h.name); done(h.name); return; }
+          if (ok) {
+            try { await writeTo(h, json); rememberName(h.name); done(h.name); return; }
+            catch (e) { toast(`Couldn't write to ${h.name} (was it moved, renamed or deleted?). Pick where to save it.`, true); }
+          } else {
+            return toast(`Chrome didn't allow saving to ${h.name}. Press Save again and choose “Save changes” (or “Allow”), or use Save As.`, true);
+          }
         }
       }
       // Save As (or the first Save): pick where, and the name
       if (window.showSaveFilePicker) {
         let h = null;
         try {
-          h = await window.showSaveFilePicker({ id: PICKER_ID, suggestedName: saveName || DEFAULT_NAME, types: FILE_TYPES });
+          h = await window.showSaveFilePicker({ id: PICKER_ID, suggestedName: suggestName(), types: FILE_TYPES });
         } catch (e) {
           if (e.name === 'AbortError') return;
           h = null;                            // not allowed here (docked in the YouTube page): Chrome's Save As instead
         }
-        if (h) { await writeTo(h, json); await handleSet(h); rememberName(h.name); done(h.name); return; }
+        if (h) { await writeTo(h, json); await handleSet(h); await setSaveTarget('handle'); rememberName(h.name); done(h.name); return; }
       }
       const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
       const ui = (on) => (chrome.downloads.setUiOptions ? chrome.downloads.setUiOptions({ enabled: on }).catch(() => {}) : Promise.resolve());
       await ui(false);                         // no "file downloaded" bubble afterwards
       let id;
-      try { id = await chrome.downloads.download({ url, filename: saveName || DEFAULT_NAME, saveAs: true, conflictAction: 'overwrite' }); }
+      try { id = await chrome.downloads.download({ url, filename: suggestName(), saveAs: true, conflictAction: 'overwrite' }); }
       catch (e) { ui(true); throw e; }
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       const back = () => { chrome.downloads.onChanged.removeListener(watch); ui(true); };
@@ -1145,6 +1220,8 @@
       setTimeout(back, 120000);
       const [d] = await chrome.downloads.search({ id }).catch(() => []);
       const name = d && d.filename ? d.filename.split(/[\\/]/).pop() : (saveName || DEFAULT_NAME);
+      // saved in Downloads: Save writes back there next time, with no prompt
+      if (d && d.filename && AB() && !(await AB().setTarget(d.filename).catch(() => false))) await setSaveTarget('none');
       rememberName(name); done(name);
     } catch (e) {
       toast(`Save failed: ${e.message}`, true);
@@ -1210,16 +1287,37 @@
   // Files exported before the rename say app: 'My YouTube Guitar Companion'; they still open.
   const APP_NAMES = ['My YouTube Guitar Companion', 'Fret' + 'Notes'];
   async function importFile() {
+    if (DOCKED) {
+      const r = await viaPage('open');
+      if (r.ok) {
+        const name = String(r.name || 'file.json');
+        const done = await importText(name, String(r.text || ''));
+        if (done.ok && !(AB() && await AB().adoptOpened(name, r.size, r.modified).catch(() => false))) await setSaveTarget('page');
+      } else if (r.error) toast(`Couldn't open it: ${r.error}`, true);
+      return;
+    }
     const file = await pickImportFile();
     if (!file) return;
+    const r = await importText(file.name, await file.text());
+    // Save goes back to the file you opened, under the same name (case, spaces and dashes as they are):
+    // in Downloads it's simply written over; elsewhere Chrome asks once to let it change the file.
+    if (r.ok && !(AB() && await AB().adoptOpened(file.name, file.size, file.lastModified).catch(() => false))) {
+      await handleSet(openedHandle);
+      await setSaveTarget('handle');
+    }
+  }
+  async function importText(name, text) {
     let data;
-    try { data = JSON.parse(await file.text()); }
-    catch (_) { return toast(`"${file.name}" isn't a valid JSON file.`, true); }
+    try { data = JSON.parse(text); }
+    catch (_) { const error = `"${name}" isn't a valid JSON file.`; toast(error, true); return { ok: false, error }; }
     if (!isBackup(data)) {
-      return toast(`"${file.name}" isn't a My YouTube Guitar Companion file (a .json from File ▸ Save).`, true);
+      const error = `"${name}" isn't a My YouTube Guitar Companion file (a .json from File ▸ Save).`;
+      toast(error, true); return { ok: false, error };
     }
     const nv = await restoreData(data);
-    toast(`Opened ${file.name} (${nv} song${nv === 1 ? "" : "s"})`);
+    rememberName(name);
+    toast(`Opened ${name} (${nv} song${nv === 1 ? "" : "s"})`);
+    return { ok: true };
   }
   const isBackup = (data) => !!data && typeof data === 'object' && APP_NAMES.includes(data.app);
   /** Read a backup (File ▸ Open, File ▸ Recover) into this browser. Returns the number of videos. */
@@ -1445,7 +1543,7 @@
     const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     menu.append(
       item({ html: `${ICON.open}<span>Open…</span>`, hint: key('O'), onPick: openFile }),
-      item({ html: `${ICON.save}<span>Save</span>`, hint: saveName ? `${esc(saveName)} · ${key('S')}` : key('S'), onPick: () => saveAll(false).catch((e) => toast(e.message, true)) }),
+      item({ html: `${ICON.save}<span>Save</span>`, hint: key('S'), onPick: () => saveAll(false).catch((e) => toast(e.message, true)) }),
       item({ html: `${ICON.save}<span>Save As…</span>`, hint: key('Shift+S'), onPick: () => saveAll(true).catch((e) => toast(e.message, true)) }),
       sep(),
       item({
@@ -1577,6 +1675,7 @@
     setLeaveHook: (fn) => { leaveHook = fn; },
     getVideo: () => (currentVideo && currentVideo !== GENERAL ? currentVideo : null),
     onVideo: (fn) => videoListeners.push(fn),
+    loadVideo: (id, title) => loadVideo(id, title),   // switch the editor to a video (its link was replaced)
     backupData, restoreData, isBackup, pickImportFile,
   };
 

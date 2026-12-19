@@ -61,9 +61,9 @@
   const overlay = h('div', 'cl-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Chords Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Chords">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Chords Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Chords</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -92,21 +92,56 @@
   // Where the cursor was in the notes when the window opened (chord names go there).
   const editorEl = document.getElementById('editor');
   let caret = null, inserted = new Set(), once = false;
+  let insertAfter = null;   // { name, fn(name, i) }: insert right after that chord in the notes
+  // open({ replace: { name, v, onPick(name, voicingIndex) } }): a chord in the notes (from its
+  // pop-up) is being changed: picking a chord or fingering, or saving your own variation, puts it there
+  let replacing = null;
   // open({ once: true }): Edit ▸ Insert ▸ Chord — the window closes after you pick a chord
   function open(opts) {
     once = !!(opts && opts.once === true);
+    replacing = opts && opts.replace ? opts.replace : null;
+    insertAfter = opts && opts.insertAfter ? opts.insertAfter : null;
     E.closeMenus();
     const sel = getSelection();
     caret = sel.rangeCount && editorEl.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
     inserted = new Set();
     overlay.hidden = false;
     fillHead(overlay);
+    if (replacing) { selected = replacing.name; ed = null; }
     renderSetup();
     renderResults();
     showChord(selected);
+    replaceBar();
     search.focus();
   }
-  function close() { overlay.hidden = true; }
+  function close() { const r = replacing; overlay.hidden = true; replacing = null; insertAfter = null; replaceBar(); if (r && r.after) r.after(); }
+  // The bar at the top while changing a chord in the notes
+  function replaceBar() {
+    let bar = overlay.querySelector('.cl-replacebar');
+    if (!replacing) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = h('div', 'cl-replacebar'); overlay.querySelector('.cl-head').after(bar); }
+    bar.textContent = '';
+    bar.append(h('span', null, replacing.label || `Changing ${pretty(replacing.name)} in your notes: click a chord's fingering to use it there, or Customize one and Save to use your own variation.`));
+    (replacing.extra || []).forEach(({ label, fn }) => {
+      const b = h('button', 'cl-btn small', label);
+      b.type = 'button';
+      b.addEventListener('click', () => { const r = replacing; replacing = null; fn(); close(); if (r && r.after) r.after(); });
+      bar.appendChild(b);
+    });
+    const x = h('button', 'cl-btn small', 'Cancel');
+    x.type = 'button'; x.addEventListener('click', close);
+    bar.appendChild(x);
+  }
+  function useHere(name, i) {
+    if (!replacing) return false;
+    const r = replacing;
+    replacing = null;
+    r.onPick(name, i);
+    close();
+    if (r.after) r.after();
+    if (!r.quiet) E.toast(`${pretty(r.name)} → ${pretty(name)}`);
+    return true;
+  }
   $o('.cl-close').addEventListener('click', close);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
   overlay.addEventListener('keydown', (e) => e.stopPropagation());     // keep editor shortcuts out of here
@@ -229,8 +264,14 @@
     ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
     const can = !ed && !!selected && (C.voicings(selected) || []).length > 0;
     ib.disabled = !can;
-    ib.title = can ? `Put ${pretty(selected)} in your notes, where your cursor was` : 'Pick a chord first';
+    if (insertAfter) ib.querySelector('span').textContent = `Insert After ${pretty(insertAfter.name)}`;
+    ib.title = !can ? 'Pick a chord first' : insertAfter ? `Put ${pretty(selected)} in your notes right after the ${pretty(insertAfter.name)} you pointed at` : `Put ${pretty(selected)} in your notes, where your cursor was`;
     ib.addEventListener('click', () => {
+      if (insertAfter) {
+        insertAfter.fn(selected, 0);                // (its usual fingering)
+        replacing = null; insertAfter = null; close();
+        return;
+      }
       editorEl.focus({ preventScroll: true });
       const r = caret && editorEl.contains(caret.commonAncestorContainer) ? caret : E.caretRange();
       const sel = getSelection(); sel.removeAllRanges(); if (r) sel.addRange(r);
@@ -343,7 +384,8 @@
       card.appendChild(h('span', 'cl-card-kind', kindOf(v, i)));
       if (i === chosen) card.appendChild(cardActions(name, v, i));
       const pick = () => {
-        insertAtCaret(name);
+        if (useHere(name, i)) return;                // changing a chord in the notes: this one goes there
+        insertAtCaret(name, i);
         if (i !== chosen) C.setDefault(name, i);
         if (once) { close(); return; }
         if (i !== chosen) showChord(name);
@@ -431,7 +473,13 @@
 
   // Clicking a chord puts its name at the cursor in the notes (once per chord
   // each time the window is open), as chord text, followed by a space.
-  function insertAtCaret(name) {
+  function insertAtCaret(name, i = 0) {
+    if (insertAfter && !inserted.has(name)) {          // right after the chord you pointed at
+      inserted.add(name);
+      const a = insertAfter; insertAfter = null;
+      a.fn(name, i);
+      return;
+    }
     if (!caret || inserted.has(name) || !editorEl.contains(caret.commonAncestorContainer)) return;
     inserted.add(name);
     editorEl.focus({ preventScroll: true });
@@ -538,7 +586,9 @@
         renderSetup();
         renderResults();
         const list = C.voicings(c.name);
-        C.setDefault(c.name, Math.max(0, list.findIndex((x) => x.custom === c.id)));
+        const at = Math.max(0, list.findIndex((x) => x.custom === c.id));
+        if (useHere(c.name, at)) return;             // your variation goes into the notes
+        C.setDefault(c.name, at);
         showChord(c.name);
         E.toast(`Saved custom ${pretty(c.name)}`);
       } catch (e) { msg.textContent = e.message; }

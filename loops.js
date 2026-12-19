@@ -164,6 +164,172 @@
   $('lpSetA').addEventListener('click', () => setPoint('a', nowTime(), $('lpA')));
   $('lpSetB').addEventListener('click', () => setPoint('b', nowTime(), $('lpB')));
 
+  // ---------------------------------------------------------------------------
+  // Scrub slider (under Set A / Set B): the whole video. Drag anywhere to move
+  // the video (Shift: slow, for fine moves); drag the A / B flags to move the
+  // loop's ends. Arrow keys when it has focus: 1 s (Shift 5 s).
+  // ---------------------------------------------------------------------------
+  let scrubT = null;          // the time being dragged to
+  let dragWhich = null;       // 'seek', 'a' or 'b' while dragging
+  let lastSeekAt = 0, seekTimer = 0;
+  function seekTo(t, now) {
+    const d = duration();
+    t = Math.max(0, Math.min(isFinite(d) ? d : t, t));
+    if (status) { status.t = t; status.at = Date.now(); }   // show it right away (the page confirms)
+    clearTimeout(seekTimer);
+    const go = () => { lastSeekAt = Date.now(); send({ type: 'seek', t }); };
+    if (now || Date.now() - lastSeekAt > 70) go(); else seekTimer = setTimeout(go, 70);
+  }
+  function scrubTime(e, el, from, startX) {
+    const r = el.getBoundingClientRect();
+    const d = duration();
+    if (!isFinite(d) || r.width <= 0) return null;
+    const fine = e.shiftKey ? 0.1 : 1;               // Shift: a tenth of the speed
+    const x = startX + (e.clientX - startX) * fine;
+    const t = from != null && e.shiftKey ? from + ((e.clientX - startX) / r.width) * d * fine : ((x - r.left) / r.width) * d;
+    return Math.max(0, Math.min(d, t));
+  }
+  (function wireScrub() {
+    const el = $('lpScrub');
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !isFinite(duration())) return;
+      if (e.target.closest('.lp-scrub-lbl')) return;      // a loop's label: picks that loop (click)
+      e.preventDefault();
+      let flag = e.target.closest('.lp-scrub-flag');
+      if (flag && e.clientY < flag.getBoundingClientRect().top) flag = null;     // its line over the track: that's a seek
+      const which = flag ? flag.dataset.pt : null;
+      const c = data.cur;
+      const startX = e.clientX;
+      const from = which ? c[which] : (e.shiftKey ? nowTime() : null);
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+      dragWhich = which || 'seek';
+      const move = (ev) => {
+        let t = scrubTime(ev, el, from, startX);
+        if (t == null) return;
+        if (which) {
+          // keep A before B (at least 0.1 s apart)
+          t = round1(which === 'a' ? Math.min(t, (c.b != null ? c.b : duration()) - NUDGE) : Math.max(t, (c.a != null ? c.a : 0) + NUDGE));
+          if (t !== c[which]) { c[which] = t; render(); }
+          scrubT = t;
+        } else {
+          scrubT = t;
+          seekTo(t);
+        }
+        drawScrub();
+      };
+      const up = (ev) => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+        el.classList.remove('dragging');
+        if (which) {
+          changed();
+          seekTo(which === 'a' ? c.a : Math.max(c.a ?? 0, c.b - 2), true);   // hear it: A, or just before B
+        } else if (scrubT != null) seekTo(scrubT, true);
+        scrubT = null; dragWhich = null;
+        drawScrub();
+        renderLive();
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      if (!which && from == null) move(e);          // a click jumps there
+    });
+    // hover: show the time under the mouse
+    el.addEventListener('pointermove', (e) => {
+      const tip = $('lpScrubTip');
+      const d = duration();
+      if (!isFinite(d)) { tip.hidden = true; return; }
+      const r = el.getBoundingClientRect();
+      const t = scrubT != null ? scrubT : Math.max(0, Math.min(d, ((e.clientX - r.left) / r.width) * d));
+      const x = scrubT != null ? (scrubT / d) * r.width : e.clientX - r.left;
+      tip.textContent = fmt(t);
+      tip.style.left = `${Math.max(0, Math.min(r.width, x))}px`;
+      tip.hidden = false;
+    });
+    el.addEventListener('pointerleave', () => { if (scrubT == null) $('lpScrubTip').hidden = true; });
+    el.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 5 : 1;
+      let t = null;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') t = nowTime() - step;
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') t = nowTime() + step;
+      else if (e.key === 'Home') t = 0;
+      else if (e.key === 'End' && isFinite(duration())) t = duration() - 0.5;
+      if (t == null) return;
+      e.preventDefault(); e.stopPropagation();
+      seekTo(t, true);
+      drawScrub(); renderLive();
+    });
+  })();
+  function drawScrub() {
+    const el = $('lpScrub');
+    if (!el) return;
+    const d = duration();
+    const ok = isFinite(d) && d > 0;
+    el.classList.toggle('off', !ok);
+    el.title = ok ? 'Drag to move through the video (hold Shift for fine moves). Drag the A or B flag to move that end of the loop.' : 'Waiting for the video…';
+    $('lpScrubDur').textContent = ok ? fmt(d).replace(/\.\d$/, '') : '–:––';
+    if (!ok) return;
+    const c = data.cur;
+    const pct = (v) => `${Math.max(0, Math.min(100, (v / d) * 100))}%`;
+    const vt = dragWhich === 'seek' && scrubT != null ? scrubT : nowTime();
+    $('lpScrubThumb').style.left = pct(vt);
+    $('lpScrubFill').style.width = pct(vt);
+    el.setAttribute('aria-valuemax', String(Math.round(d)));
+    el.setAttribute('aria-valuenow', String(Math.round(vt)));
+    el.setAttribute('aria-valuetext', fmt(vt));
+    const fa = $('lpScrubA'), fb = $('lpScrubB'), ab = $('lpScrubAB');
+    fa.hidden = c.a == null; fb.hidden = c.b == null;
+    fa.classList.toggle('dragging', dragWhich === 'a'); fb.classList.toggle('dragging', dragWhich === 'b');
+    if (c.a != null) { fa.style.left = pct(c.a); fa.title = `A ${fmt(c.a)}: drag to move`; }
+    if (c.b != null) { fb.style.left = pct(c.b); fb.title = `B ${fmt(c.b)}: drag to move`; }
+    ab.hidden = c.a == null || c.b == null;
+    if (!ab.hidden) { ab.style.left = pct(c.a); ab.style.width = `calc(${pct(c.b)} - ${pct(c.a)})`; }
+    ab.classList.toggle('on', !!c.on);
+    drawTimelineLoops(d);
+  }
+  // Every loop on the timeline: its name on top, its part of the video on the track.
+  // The loop you're on is green; the others are gray (click a name to go to that loop).
+  let tlSig = '';
+  function drawTimelineLoops(d) {
+    const el = $('lpScrub'), labels = $('lpScrubLabels'), segs = $('lpScrubSegs');
+    const c = data.cur, sel = selected();
+    const items = data.loops.filter((l) => l.id !== data.selectedId && l.a != null && l.b != null && l.b > l.a)
+      .map((l) => ({ id: l.id, name: l.name, a: l.a, b: l.b, cur: false }));
+    if (validLoop()) items.push({ id: sel ? sel.id : '', name: sel ? sel.name : nextName(), a: c.a, b: c.b, cur: true, unsaved: !sel });
+    const W = el.clientWidth;
+    const sig = JSON.stringify([W, d, items]);
+    if (sig === tlSig) return;
+    tlSig = sig;
+    labels.textContent = ''; segs.textContent = '';
+    const pct = (v) => `${Math.max(0, Math.min(100, (v / d) * 100))}%`;
+    items.sort((x, y) => x.a - y.a || (x.cur ? 1 : -1));
+    const lanes = [];                                  // right edge (px) of the last label in each lane
+    items.forEach((it) => {
+      const seg = document.createElement('div');
+      seg.className = `lp-scrub-seg${it.cur ? ' cur' : ''}`;
+      seg.style.left = pct(it.a); seg.style.width = `calc(${pct(it.b)} - ${pct(it.a)})`;
+      if (!it.cur) segs.appendChild(seg);              // the current one is the green A–B band
+      const lb = document.createElement('div');
+      lb.className = `lp-scrub-lbl${it.cur ? ' cur' : ''}${it.unsaved ? ' unsaved' : ''}`;
+      lb.textContent = it.name;
+      lb.title = `${it.name}: ${fmt(it.a)}–${fmt(it.b)}${it.cur ? (it.unsaved ? ' (not saved yet)' : ' (the loop you\'re on)') : ' · click to go to this loop'}`;
+      lb.style.left = pct(it.a);
+      labels.appendChild(lb);
+      const x = (it.a / d) * W;
+      const w = Math.min(lb.offsetWidth, 140);
+      let lane = lanes.findIndex((r) => r + 4 <= x);
+      if (lane < 0 && lanes.length < 3) { lane = lanes.length; lanes.push(0); }
+      if (lane < 0) lane = lanes.indexOf(Math.min(...lanes));   // full: share the least busy lane
+      lanes[lane] = x + w;
+      lb.style.top = `${lane * 15}px`;
+      if (!it.cur) lb.addEventListener('click', (e) => { e.stopPropagation(); selectLoop(it.id); });
+    });
+    el.style.setProperty('--lanes', String(Math.max(1, lanes.length)));
+  }
+
   // Fine-tune A/B: − / + (Shift = 1 s). Jumps the video there so you can hear it.
   function nudge(which, dir, big) {
     const c = data.cur;
@@ -382,7 +548,8 @@
     const l = data.loops.find((x) => x.id === id);
     if (!l) return;
     data.loops = data.loops.filter((x) => x.id !== id);
-    if (data.selectedId === id) data.selectedId = null;
+    // the loop you had loaded: Set A / Set B start over
+    if (data.selectedId === id) { data.selectedId = null; data.cur.a = null; data.cur.b = null; }
     E.toast(`Deleted “${l.name}”`);
     changed();
   }
@@ -399,9 +566,43 @@
       empty.textContent = 'No saved loops yet';
       menu.appendChild(empty);
     }
-    data.loops.forEach((l) => {
+    const redraw = () => { menu.textContent = ''; E.builders.loopMenu(menu); };
+    const moveLoop = (from, to) => {
+      if (to < 0 || to >= data.loops.length || from === to) return;
+      const [x] = data.loops.splice(from, 1);
+      data.loops.splice(to, 0, x);
+      changed();
+      redraw();
+    };
+    let dragFrom = -1;
+    data.loops.forEach((l, k) => {
       const row = document.createElement('div');
       row.className = 'lp-li';
+      // drag a loop up or down the list (or use the arrows)
+      row.draggable = true;
+      row.addEventListener('dragstart', (e) => { dragFrom = k; row.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', l.id); } catch (_) {} });
+      row.addEventListener('dragend', () => { row.classList.remove('drag'); menu.querySelectorAll('.over-top, .over-bottom').forEach((x) => x.classList.remove('over-top', 'over-bottom')); });
+      row.addEventListener('dragover', (e) => { if (dragFrom < 0 || dragFrom === k) return; e.preventDefault(); const r = row.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2; row.classList.toggle('over-bottom', below); row.classList.toggle('over-top', !below); });
+      row.addEventListener('dragleave', () => row.classList.remove('over-top', 'over-bottom'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const below = row.classList.contains('over-bottom');
+        let to = k + (below ? 1 : 0);
+        if (dragFrom < to) to--;
+        const from = dragFrom; dragFrom = -1;
+        moveLoop(from, to);
+      });
+      const arrow = (dir) => {
+        const b = document.createElement('button');
+        b.className = 'lp-li-del lp-li-move';
+        b.title = dir < 0 ? 'Move up' : 'Move down';
+        b.setAttribute('aria-label', b.title);
+        b.innerHTML = dir < 0 ? '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+        b.disabled = dir < 0 ? k === 0 : k === data.loops.length - 1;
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', (e) => { e.stopPropagation(); moveLoop(k, k + dir); });
+        return b;
+      };
       row.appendChild(E.item({
         html: `<span style="overflow:hidden;text-overflow:ellipsis;max-width:170px">${escapeHtml(l.name)}</span><span class="hint">${fmt(l.a)}–${fmt(l.b)}${l.bpm ? ` · ${l.bpm} BPM` : ''}</span>`,
         selected: l.id === data.selectedId,
@@ -418,7 +619,7 @@
         menu.textContent = '';                 // redraw: title stays at the top
         E.builders.loopMenu(menu);
       });
-      row.appendChild(del);
+      row.append(arrow(-1), arrow(1), del);
       menu.appendChild(row);
     });
   };
@@ -434,6 +635,7 @@
   }
 
   function newLoop() {
+    if (naming) finishNaming(false);
     data.selectedId = null;
     data.cur = { ...data.cur, a: null, b: null };
     changed();
@@ -454,7 +656,7 @@
   }
   function nextName() {
     let n = data.loops.length + 1;
-    while (data.loops.some((l) => l.name === `Loop ${n}`)) n++;
+    while (data.loops.some((l) => l.name === `Loop ${n}` || l.name === `Loop-${n}`)) n++;
     return `Loop ${n}`;
   }
   function finishNaming(ok) {
@@ -511,7 +713,9 @@
     const picker = $('lpPicker');
     picker.classList.toggle('is-new', !l);
     picker.classList.toggle('dirty', isDirty());
-    $('lpName').textContent = l ? l.name : (E.getTitle() || 'This video');
+    // a loop being made shows the name it will get (Loop #); a saved loop you've changed says so
+    $('lpName').textContent = l ? `${l.name}${isDirty() ? ' (changed)' : ''}` : c.a != null && c.b != null ? nextName() : 'New loop';
+    $('lpName').title = l ? (isDirty() ? `${l.name}: changed. Save keeps the changes; double-click to rename.` : `${l.name}: double-click to rename.`) : c.a != null && c.b != null ? `Not saved yet: Save keeps it as “${nextName()}” (and you can rename it then).` : 'Set A and B to make a loop.';
     $('lpRange').textContent = c.a != null && c.b != null ? `${fmt(c.a)}–${fmt(c.b)}` : '';
     $('lpDelete').disabled = !l && c.a == null;
 
@@ -522,7 +726,7 @@
     bIn.disabled = c.b == null;
     document.querySelectorAll('[data-nudge="a"]').forEach((b) => { b.disabled = c.a == null; });
     document.querySelectorAll('[data-nudge="b"]').forEach((b) => { b.disabled = c.b == null; });
-    $('lpNew').disabled = !l;                      // a new loop once this one has been saved
+    $('lpNew').disabled = false;                   // always: leaves what's there and starts over
     $('lpSetA').classList.toggle('next', c.a == null);   // still to set: same quiet highlight on both
     $('lpSetB').classList.toggle('next', c.b == null);
     $('lpToA').disabled = c.a == null;
@@ -560,6 +764,7 @@
     if ($('lpPlay').lastElementChild.textContent !== label) $('lpPlay').lastElementChild.textContent = label;
     const looping = playing && c.on && c.a != null && c.b != null;
     if (!open) return;
+    drawScrub();
     $('lpNow').textContent = fmt(nowTime()) || '0:00.0';
     let info = '';
     const ramping = looping && c.rampOn;
@@ -675,9 +880,9 @@
     if (!id) return;
     const c = data.cur;
     const l = selected();
-    if (validLoop()) {                          // the loop you're working on is saved too
+    if (validLoop() && !auto) {                 // Save (not the save-as-you-go) keeps the loop you're editing
       if (l) Object.assign(l, loopConfig());
-      else if (!auto) {                         // a new loop is only made by pressing Save
+      else {                                    // a new loop is only made by pressing Save
         const loop = { id: `l${Date.now().toString(36)}`, name: nextName(), ...loopConfig() };
         data.loops.push(loop);
         data.selectedId = loop.id;
@@ -698,9 +903,15 @@
   $('vdSave').addEventListener('click', () => { saveAll().catch((e) => E.toast(e.message, true)); });
   // Loop row Save: saves everything, then offers the loop's name for renaming (Enter renames, Esc keeps it).
   $('lpSave').addEventListener('click', async () => {
-    if (!validLoop()) return;
+    if (!validLoop()) {
+      const c = data.cur;
+      return E.toast(c.a == null && c.b == null ? 'Set A and B first, then Save' : c.a == null ? 'Set A first, then Save' : c.b == null ? 'Set B first, then Save' : 'B needs to be after A', true);
+    }
+    const was = selected();
+    if (was && !isDirty()) { try { await saveAll(true); } catch (_) {} return E.toast(`“${was.name}” is saved`); }
     try { await saveAll(); } catch (e) { return E.toast(e.message, true); }
-    if (selected()) { afterSave = true; startNaming('rename'); }
+    if (was) { E.toast(`Saved the changes to “${was.name}”`); return; }   // an existing loop you edited
+    if (selected()) { afterSave = true; startNaming('rename'); }          // a new one: its name, ready to change
   });
 
   // ----- Saved videos save themselves -----
@@ -718,6 +929,12 @@
   }
   E.setLeaveHook(async (oldId) => {
     clearTimeout(autoTimer);
+    if (oldId && oldId === movedFrom) {        // its link was replaced: nothing goes back under the old id
+      movedFrom = null;
+      clearTimeout(saveTimer);
+      skipFlush = true;
+      return 'discard';
+    }
     if (!oldId || !videoDirty()) return 'keep';
     if (videos[oldId]) { await saveAll(true, true); return 'keep'; }   // saved: keep everything
     clearTimeout(saveTimer);                   // never saved: forget its changes
@@ -757,7 +974,8 @@
     $('vdSave').textContent = saved && !dirty ? 'Saved' : 'Save';
     $('vdSave').title = saved ? 'Saved automatically as you go' : 'Save this video (notes, loops, metronome)';
     // The loop row's Save makes a new loop (or keeps changes to an older one).
-    $('lpSave').disabled = !id || !validLoop() || (saved && !!selected() && !isDirty());
+    $('lpSave').disabled = !id;                    // on whenever a video is chosen
+    $('lpSave').title = !validLoop() ? 'Save (set A and B first)' : selected() ? (isDirty() ? `Save the changes to “${selected().name}”` : `“${selected().name}” is saved`) : `Save this loop as “${nextName()}”`;
   }
 
   E.builders.videoMenu = (menu) => {
@@ -791,10 +1009,106 @@
       del.innerHTML = TRASH_SVG;
       del.addEventListener('mousedown', (e) => e.preventDefault());
       del.addEventListener('click', (e) => { e.stopPropagation(); deleteVideo(vid); row.remove(); });
-      row.append(edit, del);
+      const link = document.createElement('button');
+      link.className = 'lp-li-del';
+      link.title = 'Replace the video link (keeps the notes, loops and everything else)';
+      link.innerHTML = LINK_SVG;
+      link.addEventListener('mousedown', (e) => e.preventDefault());
+      link.addEventListener('click', (e) => { e.stopPropagation(); replaceLinkInline(vid, row); });
+      row.append(link, edit, del);
       menu.appendChild(row);
     });
   };
+
+  // ----- Replace a saved video's link -----
+  // Everything saved for it (notes, loops, Notebook, tabs, strums, tuning, capo …)
+  // moves to the new video; only the link changes.
+  const LINK_SVG = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>';
+  const PER_VIDEO = ['notes', 'loops', 'snap', 'toolbox', 'tuning', 'instrument', 'tabs', 'capo', 'time', 'info', 'strums'];
+  function videoIdFrom(text) {
+    const t = String(text || '').trim();
+    if (/^[\w-]{11}$/.test(t)) return t;
+    let u;
+    try { u = new URL(/^https?:/i.test(t) ? t : `https://${t}`); } catch (_) { return null; }
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.split('/')[1];
+    else if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
+      id = u.searchParams.get('v');
+      const m = /^\/(?:shorts|embed|live|v)\/([\w-]+)/.exec(u.pathname);
+      if (!id && m) id = m[1];
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null;
+  }
+  let movedFrom = null;          // the old id of the video you're on, once its data has moved
+  async function replaceVideoLink(oldId, newId) {
+    const isCur = oldId === E.getVideo();
+    if (isCur) {                                 // everything on screen goes in first
+      await saveAll(true, true).catch(() => {});
+      window.dispatchEvent(new Event('mygc:flush'));
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    const oldKeys = PER_VIDEO.map((k) => `${k}:${oldId}`);
+    const got = await E.store.get(oldKeys);
+    const moved = {};
+    PER_VIDEO.forEach((k) => { if (got[`${k}:${oldId}`] !== undefined) moved[`${k}:${newId}`] = got[`${k}:${oldId}`]; });
+    const newKeys = PER_VIDEO.map((k) => `${k}:${newId}`);
+    await E.store.remove(newKeys);               // anything the new video had is replaced
+    videos[newId] = { ...videos[oldId] };
+    delete videos[oldId];
+    await E.store.set({ ...moved, videos });
+    await E.store.remove(oldKeys);
+    renderVideos();
+    if (isCur) {
+      // Leaving the old id: nothing is written back under it; then the YouTube tab opens the new link.
+      movedFrom = oldId;
+      setTimeout(() => { if (movedFrom === oldId && !videos[oldId]) E.store.remove(oldKeys).catch(() => {}); }, 4000);
+      send({ type: 'goto', id: newId });
+      if (E.loadVideo) E.loadVideo(newId, videos[newId].title).catch(() => {});
+    }
+    E.toast(`“${videos[newId].title || newId}” now uses the new link`);
+  }
+  function replaceLinkInline(vid, row) {
+    const item = row.querySelector('.menu-item');
+    const box = document.createElement('div');
+    box.className = 'vd-relink';
+    const input = document.createElement('input');
+    input.className = 'lp-name-input vd-rename';
+    input.placeholder = 'Paste the new YouTube link';
+    input.setAttribute('aria-label', 'New video link');
+    const msg = document.createElement('div');
+    msg.className = 'vd-relink-msg';
+    msg.textContent = `Everything saved for “${videos[vid].title || vid}” moves to the new link. Enter to replace, Esc to cancel.`;
+    box.append(input, msg);
+    item.replaceWith(box);
+    row.querySelectorAll('.lp-li-del').forEach((b) => { b.hidden = true; });
+    input.focus();
+    let done = false, sure = null;
+    const back = () => { const menu = row.parentElement; if (menu) { menu.textContent = ''; E.builders.videoMenu(menu); } };
+    const finish = async (ok) => {
+      if (done) return;
+      if (!ok) { done = true; return back(); }
+      const id = videoIdFrom(input.value);
+      if (!id) { msg.textContent = 'That isn\'t a YouTube video link. Paste a link like youtube.com/watch?v=… or youtu.be/…'; msg.classList.add('err'); return; }
+      if (id === vid) { msg.textContent = 'That\'s the same video. Paste a different link.'; msg.classList.add('err'); return; }
+      if (videos[id] && sure !== id) {
+        sure = id;
+        msg.textContent = `“${videos[id].title || id}” is already saved. Press Enter again to replace it (its own notes and loops are lost), or Esc.`;
+        msg.classList.add('err');
+        return;
+      }
+      done = true;
+      try { await replaceVideoLink(vid, id); } catch (e) { E.toast(`Couldn't replace the link: ${e.message}`, true); }
+      E.closeMenus();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('input', () => { msg.classList.remove('err'); });
+    ['mousedown', 'click'].forEach((ev) => box.addEventListener(ev, (e) => e.stopPropagation()));
+  }
 
   // Export wants everything saved right now.
   window.addEventListener('mygc:flush', () => { clearTimeout(saveTimer); if (videoKey) E.store.set({ [videoKey]: data }); });

@@ -44,6 +44,7 @@
           <button class="tn-btn et-again" type="button" disabled title="Hear it again (R)">↻ <span>Play Again</span></button>
           <button class="tn-btn et-reveal" type="button" disabled title="Give up and show the answer">Show Me</button>
           <label class="tn-opt et-micopt" title="Play or sing the note into the microphone (the note buttons still work too)"><input type="checkbox" class="et-mic"><span>Use Microphone</span></label>
+          <button class="nf-setmic et-setmic" type="button" title="Open Settings to choose the microphone" hidden>Choose your microphone in Settings</button>
           <span class="et-heard"></span>
         </div>
       </div>
@@ -138,7 +139,13 @@
     renderAnswers();
     startRepeats();
   }
+  // All-time counts (Practice ▸ Practice Stats)
+  let kept = { notes: 0, right: 0, firstTry: 0, best: 0, since: Date.now() };
+  E.store.get('earStats').then((r) => { const k = r && r.earStats; if (k && typeof k === 'object') kept = { ...kept, ...k }; }).catch(() => {});
   function finish(right) {
+    kept.notes++; if (right) { kept.right++; if (tried === 1) kept.firstTry++; }
+    kept.best = Math.max(kept.best || 0, score.best);
+    E.store.set({ earStats: kept }).catch(() => {});
     answered = true;
     clearTimeout(repeatT);
     $('.et-big').textContent = octName(target);
@@ -192,18 +199,13 @@
   let mic = null;
   async function micOn() {
     if (mic) return true;
-    if (MT() && MT().chosen && !MT().chosen()) {
-      MT().pick($('.et-micpick'), { visible: () => !ov.hidden, onUse: () => { micOn().then((ok) => { $('.et-mic').checked = ok; }); }, doneLabel: 'Use This One', onDone: () => { MT().closePicker($('.et-micpick')); micOn().then((ok) => { $('.et-mic').checked = ok; }); } });
-      heard('Choose your microphone first.');
-      return false;
-    }
     let stream;
     try {
       const id = MT() && MT().deviceId ? await MT().deviceId() : '';
       stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { ideal: id } : undefined, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
     } catch (_) {
-      if (MT()) MT().pick($('.et-micpick'), { visible: () => !ov.hidden, onUse: () => { micOn().then((ok) => { $('.et-mic').checked = ok; }); } });
-      heard('Couldn’t open the microphone: choose one below.', true);
+      syncMic(true);
+      heard('Couldn’t open the microphone: check it in Settings.', true);
       return false;
     }
     const ctx = new AudioContext();
@@ -232,6 +234,9 @@
     clearInterval(mic.timer); mic.stream.getTracks().forEach((t) => t.stop()); mic.ctx.close().catch(() => {});
     mic = null; heard('');
   }
+  // The microphone is chosen in Settings: until it is, a link there (it listens to the default one meanwhile)
+  function syncMic(missing) { $('.et-setmic').hidden = !(missing || (MT() && MT().chosen && !MT().chosen())); }
+  $('.et-setmic').addEventListener('click', () => { if (window.FretSettings) window.FretSettings.open(); });
   $('.et-mic').addEventListener('change', async () => { if ($('.et-mic').checked) { if (!(await micOn())) $('.et-mic').checked = false; } else micOff(); });
   const heard = (t, bad) => { const el = $('.et-heard'); el.textContent = t || ''; el.classList.toggle('bad', !!bad); };
 
@@ -239,7 +244,7 @@
   function open() {
     E.closeMenus();
     ov.hidden = false;
-    renderSetup(); renderAnswers(); showBoard(target != null && answered ? target : null); renderScore();
+    renderSetup(); renderAnswers(); showBoard(target != null && answered ? target : null); renderScore(); syncMic(false);
     $('.et-new').focus();
   }
   function close() {

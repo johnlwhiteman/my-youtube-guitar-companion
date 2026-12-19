@@ -7,7 +7,7 @@
  *   digits = fret (two in a row for 10–24) · h p b r / \ ~ x = techniques
  *   arrows / Space move · Backspace clears · | adds a bar line
  * Stored per song: tabs:<videoId> = [{ id, name, strings[], cols[], updated }]
- *   strings: names, thinnest string first · cols: { bar: true } or { c: [cell per string] }
+ *   strings: names, thinnest string first · cols: { bar: true } or { c: [cell per string], ch?: chord name shown above }
  */
 (() => {
   'use strict';
@@ -36,7 +36,8 @@
     const cols = (Array.isArray(t.cols) ? t.cols : []).slice(0, 400).map((c) => {
       if (c && c.bar) return { bar: true };
       const cells = strings.map((_, i) => { const v = c && Array.isArray(c.c) ? String(c.c[i] ?? '') : ''; return CELL_RE.test(v) ? v : ''; });
-      return { c: cells };
+      const ch = c && typeof c.ch === 'string' ? c.ch.trim().slice(0, 14) : '';
+      return ch ? { c: cells, ch } : { c: cells };
     });
     const id = /^t[\w]{1,24}$/.test(String(t.id || '')) ? String(t.id) : newId();
     return { id, name, strings, cols, updated: Number(t.updated) || Date.now() };
@@ -60,46 +61,89 @@
       cols.push({ bar: true });
     }
     let n = 1;
-    while (tabs.some((t) => t.name === `Tab ${n}`)) n++;
-    return { id: newId(), name: `Tab ${n}`, strings: names, cols, updated: Date.now() };
+    while (tabs.some((t) => t.name === `Tab-${n}` || t.name === `Tab ${n}`)) n++;
+    return { id: newId(), name: `Tab-${n}`, strings: names, cols, updated: Date.now() };   // default names: dashes, no spaces
   }
 
   // Tab as text in rows that fit the page: bars are kept together, a row is at
   // most `width` characters, rows are separated by a blank line.
+  // Bar lines between measures: on, or off (a View switch; the tab keeps its measures either way)
+  let barLines = true;
+  E.store.get('tabBarLines').then((r) => { if (r && r.tabBarLines === false) barLines = false; }).catch(() => {});
+  // Ticks: the little lines under the notes (in the grid and in your notes); off to start
+  let showTicks = false;
+  E.store.get('tabTicks').then((r) => { if (r && r.tabTicks === true) showTicks = true; }).catch(() => {});
+  /** Tab as text, like a tab site, with the chord names above and a tick under every
+   *  step that has a note (like printed tab):
+   *        G          Am/7
+   *    e|-3---5---0---3---|
+   *    …
+   *       |   |   |   |                                                         */
+  function layout(t, cols = t.cols, withLabels = true, closing = true) {
+    const w = withLabels ? Math.max(...t.strings.map((s) => s.length)) : 0;
+    const lines = t.strings.map((s) => (withLabels ? s.padEnd(w) + '|-' : ''));
+    let chords = withLabels ? ' '.repeat(w + 2) : '';
+    let ticks = chords;
+    let chordEnd = 0;                                  // keep chord names from running into each other
+    cols.forEach((col, k) => {
+      const last = k === cols.length - 1 && closing;     // the tab's own end: always a bar line
+      if (col.bar) {
+        const mark = barLines || last ? '|' : '-';
+        const add = last ? mark : `${mark}-`;
+        for (let r = 0; r < lines.length; r++) lines[r] += add;
+        chords += ' '.repeat(add.length); ticks += ' '.repeat(add.length);
+        return;
+      }
+      const cw = Math.max(1, ...col.c.map((x) => x.length));
+      const at = lines[0].length;
+      for (let r = 0; r < lines.length; r++) lines[r] += (col.c[r] || '-').padEnd(cw, '-') + '-';
+      if (col.ch) {
+        const pos = Math.max(at, chordEnd);
+        chords = chords.padEnd(pos) + col.ch;
+        chordEnd = pos + col.ch.length + 1;
+      }
+      ticks = ticks.padEnd(at) + (col.c.some((v) => /\d/.test(v)) ? '|' : ' ');   // (a fret; not a h, p, b … mark)
+      chords = chords.padEnd(lines[0].length); ticks = ticks.padEnd(lines[0].length);
+    });
+    if (withLabels && (!cols.length || !cols[cols.length - 1].bar)) { for (let r = 0; r < lines.length; r++) lines[r] += '|'; }
+    return { lines, chords: chords.trimEnd(), ticks: ticks.trimEnd() };
+  }
+  // A tab as rows of text that fit the notes: each row its chord names (if any), the
+  // strings, and the ticks under the notes.
   function toRows(t, width = 44) {
     const bars = [];
     let curBar = [];
-    t.cols.forEach((c) => { if (c.bar) { bars.push(curBar); curBar = []; } else curBar.push(c); });
+    t.cols.forEach((c) => { if (c.bar) { bars.push(curBar.concat([c])); curBar = []; } else curBar.push(c); });
     if (curBar.length) bars.push(curBar);
-    const barText = (cols) => toText({ strings: t.strings, cols }).map((l) => l.slice(l.indexOf('|') + 1));   // "-0--3-|"
     const pad = Math.max(...t.strings.map((x) => x.length));
     const rows = [];
-    let line = null;
-    for (const b of bars.filter((x) => x.length)) {
-      const bt = barText(b);
-      if (line && line[0].length + bt[0].length > width) { rows.push(line); line = null; }
-      line = line ? line.map((l, r) => l + bt[r]) : t.strings.map((x, r) => x.padEnd(pad) + '|' + bt[r]);
-    }
-    if (line) rows.push(line);
+    let row = null;
+    const kept = bars.filter((b) => b.some((c) => !c.bar));
+    kept.forEach((b, bi) => {
+      const L = layout(t, b, false, bi === kept.length - 1);
+      // inner bar lines follow the switch; the last one of a row always closes it
+      if (row && row.lines[0].length + L.lines[0].length > width) { rows.push(row); row = null; }
+      if (!row) row = { lines: t.strings.map((x) => `${x.padEnd(pad)}|-`), chords: ' '.repeat(pad + 2), ticks: ' '.repeat(pad + 2) };
+      const base = row.lines[0].length;
+      row.lines = row.lines.map((l, r) => l + L.lines[r]);
+      row.chords = row.chords.padEnd(base) + L.chords;
+      row.ticks = row.ticks.padEnd(base) + L.ticks;
+    });
+    if (row) rows.push(row);
     const out = [];
-    rows.forEach((r, i) => { if (i) out.push(''); out.push(...r); });
+    rows.forEach((r, i) => {
+      // the end of each row: a closing bar line
+      r.lines = r.lines.map((l) => (l.endsWith('|-') ? l.slice(0, -1) : l.endsWith('|') ? l : `${l.replace(/-$/, '')}|`));
+      if (i) out.push('');
+      if (r.chords.trim()) out.push(r.chords.trimEnd());
+      out.push(...r.lines);
+      if (showTicks && r.ticks.trim()) out.push(r.ticks.trimEnd());
+    });
     return out.length ? out : toText(t);
   }
 
   // Tab as text, like a tab site:  e|-0---3-|
-  function toText(t) {
-    const w = Math.max(...t.strings.map((s) => s.length));
-    return t.strings.map((s, r) => {
-      let line = s.padEnd(w) + '|-';
-      t.cols.forEach((col, k) => {
-        if (col.bar) { line += k === t.cols.length - 1 ? '|' : '|-'; return; }
-        const cw = Math.max(1, ...col.c.map((x) => x.length));
-        line += (col.c[r] || '-').padEnd(cw, '-') + '-';
-      });
-      if (!t.cols.length || !t.cols[t.cols.length - 1].bar) line += '|';
-      return line;
-    });
-  }
+  function toText(t) { return layout(t).lines; }
 
   // ---------------------------------------------------------------------------
   // Window
@@ -113,6 +157,10 @@
     save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>',
     mBefore: '<svg viewBox="0 0 24 24"><path d="M10 7h12M10 11h12M10 15h12M10 19h12" stroke-width="1.3"/><path d="M10 6v14" stroke-width="2"/><path d="M5 9v8M1 13h8"/></svg>',
     mAfter: '<svg viewBox="0 0 24 24"><path d="M2 7h12M2 11h12M2 15h12M2 19h12" stroke-width="1.3"/><path d="M14 6v14" stroke-width="2"/><path d="M19 9v8M15 13h8"/></svg>',
+    grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3" class="fill"/><circle cx="15" cy="6" r="1.3" class="fill"/><circle cx="9" cy="12" r="1.3" class="fill"/><circle cx="15" cy="12" r="1.3" class="fill"/><circle cx="9" cy="18" r="1.3" class="fill"/><circle cx="15" cy="18" r="1.3" class="fill"/></svg>',
+    mLeft: '<svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg>',
+    mRight: '<svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg>',
+    mCopy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
     mDel: '<svg viewBox="0 0 24 24"><path d="M2 7h12M2 11h12M2 15h12M2 19h12" stroke-width="1.3"/><path d="M14 6v14" stroke-width="2"/><path d="M16.5 10.5l5 5M21.5 10.5l-5 5"/></svg>',
     undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
     redo: '<svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>',
@@ -121,9 +169,9 @@
   const overlay = h('div', 'cl-overlay tb-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Tabs Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Tabs">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Tabs Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Tabs</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -158,9 +206,47 @@
       renderList(); renderEditor();
     });
   }
+  // ----- Library ▸ Licks: a lick into the tab you're editing (after the cursor), or a new tab -----
+  async function addLick(cols, name, names) {
+    const lickCols = JSON.parse(JSON.stringify(cols));
+    const n = names ? names.length : 6;
+    if (!overlay.hidden && current) {
+      if (current.strings.length !== n) { E.toast(`This lick is for ${n} strings; this tab has ${current.strings.length}. Change Strings in Licks to ${current.strings.length}.`, true); return false; }
+      const at = Math.min(current.cols.length, sel.col + 1);
+      current.cols.splice(at, 0, ...lickCols);
+      sel = { col: at, row: 0 };
+      changed(true);
+      E.toast(`${name} put in the tab`);
+      return true;
+    }
+    E.closeMenus();
+    window.FretChordLib.fillHead(overlay);
+    msel = new Set(); anchorM = null;
+    overlay.hidden = false;
+    await load();
+    const tuned = C.stringNames(C.getTuning()).slice().reverse();
+    const strings = names ? names.slice() : (tuned.length === 6 ? tuned : ['e', 'B', 'G', 'D', 'A', 'E']);
+    if (!lickCols.length || !lickCols[lickCols.length - 1].bar) lickCols.push({ bar: true });
+    current = { id: newId(), name: String(name || 'Lick').slice(0, 40), strings, cols: lickCols, updated: Date.now() };
+    dirty = true; sel = { col: 0, row: 0 };
+    renderList(); renderEditor();
+    return true;
+  }
+  // A new saved tab (from Licks or Fingerpicking: Save As Tab), in this song's tabs.
+  async function saveNew(t) {
+    await load();
+    const clean = cleanTab({ ...t, id: newId(), updated: Date.now() });
+    if (!clean) return null;
+    tabs.push(clean);
+    await persist();
+    window.dispatchEvent(new Event('mygc:song-saved'));
+    if (!overlay.hidden) renderList();
+    return clean;
+  }
   // Unsaved changes are kept (saved) when you close or move to another tab; Cancel undoes them.
   async function keepChanges() { if (current && dirty) await saveTab(true); }
   async function close() {
+    if (playerObj) playerObj.stop();
     await keepChanges();
     overlay.hidden = true; current = null; dirty = false;
   }
@@ -176,6 +262,7 @@
   search.addEventListener('input', renderList);
 
   function edit(t) {
+    if (playerObj) playerObj.stop();
     current = JSON.parse(JSON.stringify(t));
     dirty = false; sel = { col: 0, row: 0 };
     hist.id = null;
@@ -221,7 +308,7 @@
     dirty = true; current.updated = Date.now();
     drawGrid();
   }
-  let undoBtn = null, redoBtn = null, delMBtn = null, clearBtn = null;
+  let undoBtn = null, redoBtn = null, delMBtn = null, clearBtn = null, evenBtn = null;
   function histButtons() {
     if (undoBtn) undoBtn.disabled = hist.i <= 0;
     if (redoBtn) redoBtn.disabled = hist.i >= hist.stack.length - 1;
@@ -255,6 +342,31 @@
     }
     changed(true);
   }
+  // Move, repeat (copy after) or delete one measure (from its header in the grid)
+  function measureSlices() {
+    if (current.cols.length && !current.cols[current.cols.length - 1].bar) current.cols.push({ bar: true });
+    return measureList().map(([a, b]) => current.cols.slice(a, b + 1));
+  }
+  function moveMeasure(from, to) {
+    const ms = measureSlices();
+    if (from < 0 || from >= ms.length || to < 0 || to >= ms.length || from === to) return;
+    const inM = sel.col - measureList()[from][0];
+    ms.splice(to, 0, ms.splice(from, 1)[0]);
+    current.cols = ms.flat();
+    clearSel();
+    sel.col = measureList()[to][0] + Math.max(0, inM);
+    changed(true);
+  }
+  function repeatMeasure(i) {
+    const ms = measureSlices();
+    if (!ms[i]) return;
+    ms.splice(i + 1, 0, JSON.parse(JSON.stringify(ms[i])));
+    current.cols = ms.flat();
+    clearSel();
+    sel.col = measureList()[i + 1][0];
+    changed(true);
+  }
+  function deleteMeasure(i) { msel = new Set([i]); deleteMeasures(); }
   function measureList() {
     const out = [];
     let s = 0;
@@ -278,6 +390,74 @@
     changed(true);
   }
   // Empty the highlighted measures
+  // ----- Chord: a chord's notes on the strings of the selected step, its name above -----
+  let lastChord = 'C';
+  function pickChord() {
+    if (!current || !window.FretChordLib) return;
+    let col = current.cols[sel.col];
+    if (col && col.bar) {                            // on a bar line: the step after it
+      sel.col += 1;
+      if (sel.col >= current.cols.length || current.cols[sel.col].bar) current.cols.splice(sel.col, 0, { c: current.strings.map(() => '') });
+      col = current.cols[sel.col];
+    }
+    if (C.getTuning().length !== current.strings.length) { E.toast(`This tab has ${current.strings.length} strings; the instrument set now has ${C.getTuning().length}. Switch the instrument to put a chord in.`, true); return; }
+    const k = sel.col;
+    const step = k + 1 - current.cols.slice(0, k).filter((c) => c.bar).length;
+    overlay.hidden = true;                           // the Chords Editor comes up in its place
+    window.FretChordLib.open({ replace: {
+      name: col.ch || lastChord, v: 0, quiet: true,
+      label: `Pick a chord for step ${step} of “${current.name}”: click a fingering. Its notes go on the strings, its name above.`,
+      extra: col.ch ? [{ label: `Remove ${col.ch}`, fn: () => { delete current.cols[k].ch; changed(true); } }] : [],
+      onPick: (name, i) => {
+        const v = C.voicings(name)[i] || C.voicings(name)[0];
+        const c = current.cols[k];
+        if (!v || !c || c.bar) return;
+        const n = current.strings.length;
+        c.c = current.strings.map((_, r) => { const f = v.frets[n - 1 - r]; return f == null || f < 0 ? '' : String(f); });
+        c.ch = name;
+        lastChord = name;
+        changed(true);
+      },
+      after: () => { overlay.hidden = false; drawGrid(); if (grid) grid.focus(); },
+    } });
+  }
+
+  // ----- Even Out: the notes of the highlighted measures (or this one) spaced evenly,
+  // using the gap between the first two notes -----
+  function evenOut() {
+    if (!current) return;
+    const ms = measureList();
+    const targets = (msel.size ? [...msel].sort((a, b) => a - b) : [mIndex(sel.col)]).filter((i) => ms[i]);
+    const stepsOf = ([a, b]) => { const out = []; for (let k = a; k <= b; k++) if (!current.cols[k].bar) out.push(k); return out; };
+    const hasNote = (c) => c.c.some((v) => v) || !!c.ch;
+    // the first gap between two notes in the measures picked
+    let gap = 0;
+    for (const i of targets) {
+      const notes = stepsOf(ms[i]).map((k, j) => [k, j]).filter(([k]) => hasNote(current.cols[k]));
+      if (notes.length >= 2) { gap = notes[1][1] - notes[0][1]; break; }
+    }
+    if (gap < 1) { E.toast('Even Out needs two notes in a measure to measure the gap from.', true); return; }
+    // last measure first, so the earlier ones keep their places
+    let moved = false;
+    [...targets].reverse().forEach((i) => {
+      const steps = stepsOf(ms[i]);
+      if (!steps.length) return;
+      const cols = steps.map((k) => current.cols[k]);
+      const notes = cols.filter(hasNote);
+      if (notes.length < 2) return;
+      const first = cols.indexOf(notes[0]);
+      const len = Math.max(cols.length, first + (notes.length - 1) * gap + 1);
+      const out = Array.from({ length: len }, () => ({ c: current.strings.map(() => '') }));
+      notes.forEach((c, j) => { out[first + j * gap] = c; });
+      if (out.some((c, j) => c !== cols[j])) moved = true;
+      current.cols.splice(steps[0], cols.length, ...out);
+    });
+    if (!moved) { E.toast(`Already evenly spaced (every ${gap} step${gap === 1 ? '' : 's'}).`); return; }
+    sel.col = Math.min(sel.col, current.cols.length - 1);
+    changed(true);
+    E.toast(`Notes spaced every ${gap} step${gap === 1 ? '' : 's'}`);
+  }
+
   function clearMeasures() {
     if (!msel.size) return;
     const ms = measureList();
@@ -355,6 +535,40 @@
   // Editor
   // ---------------------------------------------------------------------------
   let grid = null, saveBtn = null;
+  // The player (from Practice ▸ Licks): plays the tab as it is, on the song's instrument and tuning
+  let playerObj = null;
+  const tabPrac = {};
+  let pracLoaded = false;
+  function player() {
+    const PL = window.FretPracticeLib;
+    if (!PL || !PL.makePlayer) return null;
+    if (!pracLoaded) {
+      pracLoaded = true;
+      PL.cleanPrac({}, tabPrac);
+      E.store.get('tabPlayPrefs').then((r) => { PL.cleanPrac(r && r.tabPlayPrefs, tabPrac); if (!overlay.hidden && current && !playerObj.isPlaying()) { const old = right.querySelector('.tb-player'); if (old) { const n = playerObj.render(); n.classList.add('tb-player'); old.replaceWith(n); } } }).catch(() => {});
+    }
+    if (!playerObj) {
+      playerObj = PL.makePlayer({
+        prac: tabPrac,
+        save: () => E.store.set({ tabPlayPrefs: { ...tabPrac } }).catch(() => {}),
+        sound: () => C.getInstrument(),
+        getLine: () => {
+          if (!current) return { events: [], beats: 0 };
+          const t = C.getTuning(), n = current.strings.length;
+          let low = t.length === n ? t.slice() : n === 6 ? [40, 45, 50, 55, 59, 64] : t.slice(0, n);
+          while (low.length < n) low.unshift(low[0] - 5);
+          const open = low.slice().reverse();
+          return PL.eventsOf(current.cols, open, C.getCapo());
+        },
+        onNote: (e) => {
+          if (!grid) return;
+          grid.querySelectorAll('.tb-col.play').forEach((x) => x.classList.remove('play'));
+          if (e) e.cols.forEach((k) => { const c = grid.querySelector(`.tb-col[data-k="${k}"]`); if (c) c.classList.add('play'); });
+        },
+      });
+    }
+    return playerObj;
+  }
   function renderEditor(focusName) {
     right.textContent = '';
     if (!current) { right.appendChild(h('p', 'cl-none', 'Pick a tab on the left, or click New Tab.')); return; }
@@ -391,10 +605,12 @@
     right.appendChild(top);
 
     // tools for the grid
-    const tools = h('div', 'tb-tools');
-    const tool = (label, title, fn) => { const b = h('button', label.length === 1 ? 'cl-btn small sq' : 'cl-btn small', label); b.title = title; b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('click', () => { fn(); grid.focus(); }); tools.appendChild(b); return b; };
+    // the tools and the bars, in one card (like the Licks)
+    const box = h('div', 'lk-card lk-barsbox tb-box');
+    const tools = h('div', 'lk-tools tb-tools');
+    const tool = (label, title, fn) => { const b = h('button', 'lk-tool', label); b.title = title; b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('click', () => { fn(); grid.focus(); }); tools.appendChild(b); return b; };
     const icon = (cls, title, svg, fn) => {
-      const b = h('button', `cl-act ${cls}`);
+      const b = h('button', `lk-tool ${cls}`);
       b.title = title; b.setAttribute('aria-label', title);
       b.innerHTML = svg;
       b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -404,17 +620,17 @@
     };
     undoBtn = icon('tb-undo', 'Undo', ICON.undo, () => histGo(-1));
     redoBtn = icon('tb-redo', 'Redo', ICON.redo, () => histGo(1));
-    tools.appendChild(h('span', 'tb-gap'));
-    tool('+', 'Insert A Step', () => { current.cols.splice(sel.col, 0, { c: current.strings.map(() => '') }); changed(true); });
-    tool('−', 'Delete A Step', () => { if (current.cols.length > 1) { current.cols.splice(sel.col, 1); sel.col = Math.min(sel.col, current.cols.length - 1); changed(true); } });
-    tools.appendChild(h('span', 'tb-gap'));
+    tools.appendChild(h('span', 'lk-tsep'));
+    tool('+ Step', 'Insert A Step', () => { current.cols.splice(sel.col, 0, { c: current.strings.map(() => '') }); changed(true); });
+    tool('− Step', 'Delete A Step', () => { if (current.cols.length > 1) { current.cols.splice(sel.col, 1); sel.col = Math.min(sel.col, current.cols.length - 1); changed(true); } });
+    tools.appendChild(h('span', 'lk-tsep'));
     icon('tb-mbefore', 'Insert Measure Before', ICON.mBefore, () => insertMeasure(false));
     icon('tb-mafter', 'Insert Measure After', ICON.mAfter, () => insertMeasure(true));
     delMBtn = icon('tb-mdel', 'Delete Measure (the one the cursor is in, or the highlighted ones)', ICON.mDel, deleteMeasures);
-    tools.appendChild(h('span', 'tb-gap'));
+    tools.appendChild(h('span', 'lk-tsep'));
     clearBtn = tool('Clear', 'Clear Highlighted Measures (Backspace)', clearMeasures);
     // symbols: pick one to put it in the selected spot (or just type its key)
-    const sym = h('select', 'cl-select tb-sym');
+    const sym = h('select', 'cl-select tb-sym lk-symsel');
     sym.title = 'Insert Symbol';
     sym.setAttribute('aria-label', 'Insert Symbol');
     sym.appendChild(Object.assign(h('option', null, 'Symbol…'), { value: '' }));
@@ -427,14 +643,37 @@
       grid.focus();
     });
     tools.appendChild(sym);
-    right.appendChild(tools);
+    tools.appendChild(h('span', 'lk-tsep'));
+    const chordB = tool('Chord…', 'Put a chord in the selected step: its notes go on the strings and its name above (C)', pickChord);
+    chordB.classList.add('tb-chordbtn');
+    tool('Lick…', 'Put a lick from Library ▸ Licks after the cursor (in the song’s key)', () => { if (window.FretLicks) window.FretLicks.open({ toTab: true }); });
+    evenBtn = tool('Even Out', 'Space the notes out evenly in the highlighted measures (or this one), using the gap between the first two notes', evenOut);
+    tools.appendChild(h('span', 'lk-tsep'));
+    const bl = h('label', 'tb-switch');
+    bl.title = 'Show or hide the bar lines between measures (the measures stay)';
+    const cb = h('input'); cb.type = 'checkbox'; cb.checked = barLines;
+    cb.addEventListener('change', () => { barLines = cb.checked; E.store.set({ tabBarLines: barLines }).catch(() => {}); drawGrid(); grid.focus(); });
+    bl.append(cb, h('span', null, 'Bar Lines'));
+    tools.appendChild(bl);
+    // Ticks: the little lines under the notes (here and in your notes)
+    const tl = h('label', 'tb-switch');
+    tl.title = 'Show or hide the little lines under the notes (here and when you put the tab in your notes)';
+    const tcb = h('input'); tcb.type = 'checkbox'; tcb.checked = showTicks;
+    tcb.addEventListener('change', () => { showTicks = tcb.checked; E.store.set({ tabTicks: showTicks }).catch(() => {}); drawGrid(); grid.focus(); });
+    tl.append(tcb, h('span', null, 'Ticks'));
+    tools.appendChild(tl);
+    box.appendChild(tools);
+    right.appendChild(box);
 
     grid = h('div', 'tb-grid');
     grid.tabIndex = 0;
     grid.setAttribute('role', 'grid');
     grid.setAttribute('aria-label', 'Tab: click a spot and type a fret');
     grid.addEventListener('keydown', onKey);
-    right.appendChild(grid);
+    box.appendChild(grid);
+    // Play it like the Licks: Tempo, Repeat, Pause, Speed Up (the notes light up as they play)
+    const pl = player();
+    if (pl) { const card = pl.render(); card.classList.add('tb-player'); right.appendChild(card); }
     analysis = h('div', 'tb-analysis');
     right.appendChild(analysis);
     if (hist.id !== current.id) histReset();
@@ -545,76 +784,143 @@
     const n = current.strings.length;
     const capo = C.getCapo();
     if (capo) grid.appendChild(h('div', 'tb-capo', `Capo ${capo}`));
+    grid.classList.toggle('no-bars', !barLines);
+    grid.classList.toggle('no-ticks', !showTicks);
     const hl = new Set();
-    measureList().forEach(([a, b], i) => { if (msel.has(i)) for (let k = a; k <= b; k++) hl.add(k); });
-    // bars: runs of steps, each ending with its bar line
-    const segs = [];
-    let seg = [];
-    current.cols.forEach((col, k) => { seg.push(k); if (col.bar) { segs.push(seg); seg = []; } });
-    if (seg.length) segs.push(seg);
-    const avail = Math.max(200, grid.clientWidth - 16);
-    const rows = [];
-    let row = null, w = 0;
-    for (const sg of segs) {
-      const sw = sg.reduce((t, k) => t + (current.cols[k].bar ? BAR_W : CELL_W), 0);
-      if (row && w + sw > avail) { rows.push(row); row = null; }
-      if (!row) { row = []; w = LABEL_W; }
-      row.push(...sg); w += sw;
-    }
-    if (row) rows.push(row);
-    rows.forEach((cols) => {
-      const line = h('div', 'tb-system');
+    const mlist = measureList();
+    mlist.forEach(([a, b], i) => { if (msel.has(i)) for (let k = a; k <= b; k++) hl.add(k); });
+    const mCount = mlist.length;
+    const curM = mIndex(sel.col);
+    // each measure a card, like the Licks: its header (move, repeat, delete; drag it), then the strings
+    const cards = h('div', 'lk-bars tb-cards');
+    mlist.forEach(([a, b], mi) => {
+      const card = h('div', `lkm tb-card${mi === curM ? ' cur' : ''}${msel.has(mi) ? ' msel' : ''}`);
+      card.dataset.m = String(mi);
+      const head = h('div', 'lkm-head');
+      head.draggable = true;
+      head.title = `Bar ${mi + 1}: click to highlight it (Shift: a run, Ctrl: add), drag to move it`;
+      const grip = h('span', 'lkm-grip'); grip.innerHTML = ICON.grip;
+      head.append(grip, h('span', 'lkm-n', `Bar ${mi + 1}`), h('span', 'lk-sp'));
+      const mb = (svg, title, fn, off) => { const x = h('button', 'lkm-b'); x.type = 'button'; x.innerHTML = svg; x.title = title; x.setAttribute('aria-label', title); x.disabled = !!off; x.draggable = false; x.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); }); x.addEventListener('click', (e) => { e.stopPropagation(); fn(); grid.focus(); }); head.appendChild(x); };
+      mb(ICON.mLeft, 'Move this bar left', () => moveMeasure(mi, mi - 1), mi === 0);
+      mb(ICON.mRight, 'Move this bar right', () => moveMeasure(mi, mi + 1), mi === mCount - 1);
+      mb(ICON.mCopy, 'Repeat this bar (a copy after it)', () => repeatMeasure(mi));
+      mb(ICON.del, 'Delete this bar', () => deleteMeasure(mi), mCount < 2);
+      head.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.shiftKey && anchorM != null) selectRange(anchorM, mi);
+        else if (e.ctrlKey || e.metaKey) { if (msel.has(mi)) msel.delete(mi); else msel.add(mi); anchorM = mi; }
+        else { msel = new Set([mi]); anchorM = mi; }
+        sel = { col: a, row: sel.row };
+        drawGrid(); grid.focus();
+      });
+      head.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tb-measure', String(mi)); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); });
+      head.addEventListener('dragend', () => { grid.querySelectorAll('.dragging,.drop-l,.drop-r').forEach((x) => x.classList.remove('dragging', 'drop-l', 'drop-r')); });
+      card.addEventListener('dragover', (e) => {
+        if (![...e.dataTransfer.types].includes('text/x-tb-measure')) return;
+        e.preventDefault();
+        const r = card.getBoundingClientRect();
+        const after = e.clientX > r.left + r.width / 2;
+        card.classList.toggle('drop-r', after); card.classList.toggle('drop-l', !after);
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('drop-l', 'drop-r'));
+      card.addEventListener('drop', (e) => {
+        const from = +e.dataTransfer.getData('text/x-tb-measure');
+        if (!Number.isInteger(from)) return;
+        e.preventDefault();
+        const r = card.getBoundingClientRect();
+        let to = mi + (e.clientX > r.left + r.width / 2 ? 1 : 0);
+        if (from < to) to--;
+        if (to === from) { drawGrid(); return; }
+        moveMeasure(from, to);
+      });
+      card.appendChild(head);
+      const body = h('div', 'lkm-grid tb-mgrid');
       const labels = h('div', 'tb-col tb-labels');
+      labels.appendChild(h('span', 'tb-cell tb-chordcell'));       // (row of chord names)
       labels.title = 'Select The Whole Tab';
       labels.addEventListener('mousedown', (e) => { e.preventDefault(); selectRange(0, measureList().length - 1); drawGrid(); grid.focus(); });
-      current.strings.forEach((s) => labels.appendChild(h('span', 'tb-cell tb-label', s)));
-      line.appendChild(labels);
-      cols.forEach((k) => {
+      current.strings.forEach((x) => labels.appendChild(h('span', 'tb-cell tb-label', x)));
+      labels.appendChild(h('span', 'tb-cell tb-tickcell'));        // (row of ticks)
+      body.appendChild(labels);
+      for (let k = a; k <= b; k++) {
         const col = current.cols[k];
-        const cEl = h('div', (col.bar ? 'tb-col tb-bar' : 'tb-col') + (hl.has(k) ? ' in-measure' : ''));
-        for (let r = 0; r < n; r++) {
-          const cell = h('span', 'tb-cell');
-          if (!col.bar && col.c[r]) cell.appendChild(h('span', null, col.c[r]));
-          if (k === sel.col && r === sel.row) cell.classList.add('sel');
-          if (!col.bar) {
-            cell.addEventListener('mousedown', (e) => {
-              e.preventDefault();
-              const m = mIndex(k);
-              if (e.shiftKey) { if (anchorM == null) anchorM = mIndex(sel.col); selectRange(anchorM, m); }
-              else if (e.ctrlKey || e.metaKey) { if (msel.has(m)) msel.delete(m); else msel.add(m); anchorM = m; }
-              else {
-                clearSel(); anchorM = m; dragM = m;
-                if (sel.col === k && sel.row === r) {                // click the selected spot again: 0, 1 … 12, empty
-                  const v = col.c[r];
-                  col.c[r] = v === '' ? '0' : /^\d+$/.test(v) && +v < 12 ? String(+v + 1) : '';
-                  typed = 0;
-                  changed(true);
-                  grid.focus();
-                  return;
-                }
+        if (col.bar && !barLines) continue;                         // (Bar Lines off: none)
+      const cEl = h('div', (col.bar ? 'tb-col tb-bar' : 'tb-col') + (hl.has(k) ? ' in-measure' : '') + (col.bar && k === current.cols.length - 1 ? ' last' : ''));
+      cEl.dataset.k = String(k);
+      // the chord name above the step (click it to change the chord)
+      const chEl = h('span', 'tb-cell tb-chordcell');
+      if (!col.bar && col.ch) {
+        const nm = h('span', 'tb-chname', col.ch);
+        nm.title = `${col.ch}: click to change it or take it off`;
+        nm.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); sel = { col: k, row: sel.row }; pickChord(); });
+        chEl.appendChild(nm);
+      }
+      cEl.appendChild(chEl);
+      for (let r = 0; r < n; r++) {
+        const cell = h('span', 'tb-cell');
+        if (!col.bar && col.c[r]) cell.appendChild(h('span', null, col.c[r]));
+        if (k === sel.col && r === sel.row) cell.classList.add('sel');
+        if (!col.bar) {
+          cell.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const m = mIndex(k);
+            if (e.shiftKey) { if (anchorM == null) anchorM = mIndex(sel.col); selectRange(anchorM, m); }
+            else if (e.ctrlKey || e.metaKey) { if (msel.has(m)) msel.delete(m); else msel.add(m); anchorM = m; }
+            else {
+              clearSel(); anchorM = m; dragM = m;
+              if (sel.col === k && sel.row === r) {                // click the selected spot again: 0, 1 … 12, empty
+                const v = col.c[r];
+                col.c[r] = v === '' ? '0' : /^\d+$/.test(v) && +v < 12 ? String(+v + 1) : '';
+                typed = 0;
+                changed(true);
+                grid.focus();
+                return;
               }
-              sel = { col: k, row: r }; typed = 0; drawGrid(); grid.focus();
-            });
-            // drag across measures to highlight them
-            cell.addEventListener('mouseenter', (e) => {
-              if (dragM == null || !(e.buttons & 1)) return;
-              const m = mIndex(k);
-              if (m === dragM && !msel.size) return;
-              selectRange(dragM, m);
-              sel = { col: k, row: r };
-              drawGrid();
-            });
-          }
-          cEl.appendChild(cell);
+            }
+            sel = { col: k, row: r }; typed = 0; drawGrid(); grid.focus();
+          });
+          // drag across measures to highlight them
+          cell.addEventListener('mouseenter', (e) => {
+            if (dragM == null || !(e.buttons & 1)) return;
+            const m = mIndex(k);
+            if (m === dragM && !msel.size) return;
+            selectRange(dragM, m);
+            sel = { col: k, row: r };
+            drawGrid();
+          });
         }
-        if (col.bar) cEl.addEventListener('mousedown', (e) => { e.preventDefault(); const m = mIndex(k); if (e.shiftKey && anchorM != null) selectRange(anchorM, m); else { msel = new Set([m]); anchorM = m; } sel = { col: k, row: 0 }; drawGrid(); grid.focus(); });
-        line.appendChild(cEl);
-      });
-      grid.appendChild(line);
+        cEl.appendChild(cell);
+      }
+      // a tick under every step with a note (like printed tab)
+      const tk = h('span', 'tb-cell tb-tickcell');
+      if (!col.bar && col.c.some((v) => /\d/.test(v))) tk.appendChild(h('i', 'tb-tick'));
+      cEl.appendChild(tk);
+      if (col.bar) cEl.addEventListener('mousedown', (e) => { e.preventDefault(); const m = mIndex(k); if (e.shiftKey && anchorM != null) selectRange(anchorM, m); else { msel = new Set([m]); anchorM = m; } sel = { col: k, row: 0 }; drawGrid(); grid.focus(); });
+        body.appendChild(cEl);
+      }
+      card.appendChild(body);
+      cards.appendChild(card);
     });
-    const s = grid.querySelector('.sel');
-    if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const add = h('button', 'lkm-add');
+    add.type = 'button';
+    add.innerHTML = '<span>+</span>Add Bar';
+    add.title = 'Add an empty bar at the end';
+    add.addEventListener('mousedown', (e) => e.preventDefault());
+    add.addEventListener('click', () => { addMeasureEnd(); grid.focus(); });
+    cards.appendChild(add);
+    grid.appendChild(cards);
+    const sEl = grid.querySelector('.sel');
+    if (sEl) sEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     updatePreview();
+  }
+  function addMeasureEnd() {
+    if (current.cols.length && !current.cols[current.cols.length - 1].bar) current.cols.push({ bar: true });
+    const at = current.cols.length;
+    current.cols.push(...newMeasure());
+    clearSel();
+    sel.col = at;
+    changed(true);
   }
   // re-wrap when the window is resized
   new ResizeObserver(() => { if (!overlay.hidden && current && grid && grid.isConnected) drawGrid(); }).observe(right);
@@ -657,6 +963,7 @@
       typed = 0;
       drawGrid();
     };
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); pickChord(); return; }
     if (e.key === ' ') { e.preventDefault(); move(current.cols[sel.col + 1] && current.cols[sel.col + 1].bar ? 2 : 1, 0); return; }
     if (e.key === 'ArrowRight') { e.preventDefault(); move(1, 0); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1, 0); return; }
@@ -775,5 +1082,5 @@
   // ---------------------------------------------------------------------------
   const btn = document.getElementById('tabEditorBtn');
   if (btn) btn.addEventListener('click', open);
-  window.FretTabs = { open, toText, toRows, cleanTab, notesFit, insertSaved, list: () => tabs.map((x) => ({ id: x.id, name: x.name })), all: () => JSON.parse(JSON.stringify(tabs)) };
+  window.FretTabs = { open, toText, toRows, cleanTab, notesFit, insertSaved, addLick, saveNew, linesFor: (t) => tabLines(t), isOpen: () => !overlay.hidden && !!current, list: () => tabs.map((x) => ({ id: x.id, name: x.name })), all: () => JSON.parse(JSON.stringify(tabs)) };
 })();

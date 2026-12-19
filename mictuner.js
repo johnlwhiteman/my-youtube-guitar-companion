@@ -134,9 +134,15 @@
     try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch (_) { return 'unknown'; }
   }
   const MIC_SVG = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+  // The microphone is chosen in Settings: until it is, a link there (it listens to the default one meanwhile)
+  let micMissing = false;
   function renderChip() {
-    $m('.mic-chip-name').textContent = !prefs.chosen ? 'Choose a microphone' : prefs.device ? (prefs.deviceLabel || 'Microphone') : 'The computer’s default microphone';
-    $m('.mic-chip').classList.toggle('none', !prefs.chosen);
+    const chip = $m('.mic-chip');
+    chip.style.display = prefs.chosen && !micMissing ? 'none' : '';
+    $m('.mic-chip-name').textContent = micMissing ? 'That microphone isn’t there' : 'No microphone chosen yet';
+    chip.classList.toggle('none', true);
+    chip.title = 'Open Settings to choose the microphone';
+    const b = chip.querySelector('b'); if (b) b.textContent = 'Choose In Settings';
   }
   /** Inputs Chrome can use, each once ("Default" and "Communications" are copies). */
   async function inputs() {
@@ -248,7 +254,7 @@
     if (prefs.chosen) { const row = h('div', 'mic-pick-acts'); row.appendChild(btnEl(pk.doneLabel || 'Done', '', pk.onDone || closePicker)); p.appendChild(row); }
   }
   function use(r) {
-    prefs.device = r.id; prefs.deviceLabel = r.id ? r.label : ''; prefs.chosen = true;
+    prefs.device = r.id; prefs.deviceLabel = r.id ? r.label : ''; prefs.chosen = true; micMissing = false;
     savePrefs(); renderChip();
     const t = pk;
     closePicker();
@@ -305,12 +311,12 @@
     }), btnEl('Try Again', '', allowHere));
     p.appendChild(row);
   }
-  $m('.mic-chip').addEventListener('click', () => (pk === tunerTarget && !$m('.mic-pick').hidden ? closePicker() : openPicker()));
+  $m('.mic-chip').addEventListener('click', () => { if (window.FretSettings) window.FretSettings.open(); });
   // Picked in the tab
   try {
     chrome.runtime.onMessage.addListener((m) => {
       if (!m || m.type !== 'mygc-mic') return;
-      prefs.device = m.device === 'default' ? '' : (m.device || ''); prefs.deviceLabel = prefs.device ? (m.label || '') : ''; prefs.chosen = true;
+      prefs.device = m.device === 'default' ? '' : (m.device || ''); prefs.deviceLabel = prefs.device ? (m.label || '') : ''; prefs.chosen = true; micMissing = false;
       savePrefs(); renderChip(); closePicker();
       if (!section.hidden) msg(`Using ${m.label || 'that microphone'}. Press Listen, then play one string at a time.`);
     });
@@ -344,7 +350,6 @@
     stop(true);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('This browser can’t use a microphone here.', true); return; }
     if (pk !== tunerTarget) { stopMeters(); pk = tunerTarget; }
-    if (!prefs.chosen) { msg(''); openPicker(); return; }                 // choose one first
     if ((await permState()) === 'denied') { msg(''); pickBlocked(); return; }
     msg('Starting the microphone…');
     try {
@@ -352,7 +357,7 @@
       stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
       stream = null; renderGo(); msg('');
-      if (e && e.name === 'OverconstrainedError') { msg('That microphone isn’t there any more: choose another one.', true); pickList(); return; }
+      if (e && e.name === 'OverconstrainedError') { micMissing = true; renderChip(); msg('That microphone isn’t there any more: choose another one in Settings.', true); return; }
       failed(e);
       return;
     }
@@ -494,8 +499,7 @@
     renderStrings(); renderView(); renderGo(); show(null);
     renderChip();
     if (stream) return;
-    msg(prefs.chosen ? 'Press Listen, then play one string at a time.' : '');
-    openPicker();                          // every input, with a level bar, at the start
+    msg('Press Listen, then play one string at a time.');
   }
   /** Show the Mic Tuner with its microphone chooser open (Practice Strumming uses it). */
   function choose() {

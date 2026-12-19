@@ -307,8 +307,9 @@ window.FretPDF = (() => {
 
   /** A safe file name from a note title. */
   function fileName(title) {
-    const base = (title || 'My YouTube Guitar Companion').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-    return `${base || 'My YouTube Guitar Companion'}.pdf`;
+    // no spaces: words joined by dashes (My-Song-Title.pdf)
+    const base = (title || 'My YouTube Guitar Companion').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().replace(/[\s-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+    return `${base || 'My-YouTube-Guitar-Companion'}.pdf`;
   }
 
   /** Save a PDF blob: file picker (remembers the folder) or Chrome's Save As. */

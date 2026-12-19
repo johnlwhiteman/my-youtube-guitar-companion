@@ -25,7 +25,12 @@
 
   // Where the cursor was in the notes before the menu opened
   const caret = () => E.caretRange();
-  const insertChord = () => { E.placeCaret(caret()); window.FretChordLib.open({ once: true }); };
+  // At your cursor, or right after the chord you were pointing at (if you haven't clicked or typed since)
+  const insertChord = () => {
+    const after = window.FretChords && window.FretChords.hoverInsert ? window.FretChords.hoverInsert() : null;
+    if (!after) E.placeCaret(caret());
+    window.FretChordLib.open({ once: true, insertAfter: after });
+  };
   const insertLoop = (id) => window.FretLoops.insert(id, caret());
   const insertTab = (id) => window.FretTabs.insertSaved(id, caret());
   const strums = () => (window.FretStrums ? window.FretStrums.list() : []);
@@ -37,31 +42,38 @@
   function nextVerse() {
     let max = 0;
     editorEl.querySelectorAll('p, div, h1, h2, h3').forEach((b) => {
-      const m = /^\s*\[\s*verse\s*(\d+)\s*\]\s*$/i.exec(b.textContent);
+      const m = /^\s*\[\s*verse\s*(\d+)\s*\]/i.exec(b.textContent);
       if (m) max = Math.max(max, +m[1]);
     });
-    if (!max && [...editorEl.querySelectorAll('p, div')].some((b) => /^\s*\[\s*verse\s*\]\s*$/i.test(b.textContent))) max = 1;
+    if (!max && [...editorEl.querySelectorAll('p, div')].some((b) => /^\s*\[\s*verse\s*\]/i.test(b.textContent))) max = 1;
     return max + 1;
   }
-  const insertSection = (label) => { E.insertLines([`[${label}]`, ''], caret()); };
-  const VERSE_RE = /^\s*\[\s*verse\s*(?:#|no\.?|\d+)?\s*\]\s*$/i;
+  // A new verse label gets its number in order: the verses after it move up one.
+  const insertSection = (label) => { E.insertLines([`[${label}]`, ''], caret()); if (/^verse/i.test(label)) setTimeout(() => renumberVerses({ quiet: true }), 0); };
+  // [Verse], [Verse 2], [Verse #] … (with or without a comment after it on the line)
+  const VERSE_RE = /^\s*\[\s*verse\s*(?:#|no\.?|\d+)?\s*\]/i;
+  const VERSE_IN = /\[\s*verse\s*(?:#|no\.?|\d+)?\s*\]/i;
   /** Number every verse label in order: [Verse 1], [Verse 2] … (unnumbered or wrong ones too). One undo step. */
-  function renumberVerses() {
-    E.closeMenus();
+  function renumberVerses({ quiet = false } = {}) {
+    if (!quiet) E.closeMenus();
     const labels = [...editorEl.querySelectorAll('p, div, h1, h2, h3, h4')].filter((b) => !b.querySelector('p, div') && VERSE_RE.test(b.textContent));
-    if (!labels.length) { E.toast('No verse labels in your notes: add one with Insert Section ▸ [Verse #].'); return; }
+    if (!labels.length) { if (!quiet) E.toast('No verse labels in your notes: add one with Insert Section ▸ [Verse #].'); return; }
     let changed = 0;
     E.asOneStep(() => {
       labels.forEach((b, k) => {
         const want = `[Verse ${k + 1}]`;
-        if (b.textContent.trim() === want) return;
-        // Keep the label's own formatting: rewrite its text, not the block.
+        const cur = VERSE_RE.exec(b.textContent)[0].trim();
+        if (cur === want) return;
+        // Keep the label's own formatting and any comment after it: rewrite just the [Verse …] text.
         const texts = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let n;
         while ((n = w.nextNode())) texts.push(n);
-        if (texts.length) { texts[0].data = want; texts.slice(1).forEach((x) => { x.data = ''; }); } else b.textContent = want;
+        const one = texts.find((x) => VERSE_IN.test(x.data));
+        if (one) one.data = one.data.replace(VERSE_IN, want);
+        else if (texts.length) { texts[0].data = want; texts.slice(1).forEach((x) => { x.data = ''; }); } else b.textContent = want;
         changed++;
       });
     });
+    if (quiet) return;
     E.toast(changed ? `Renumbered ${changed} verse${changed === 1 ? '' : 's'} (${labels.length} in all)` : `Your ${labels.length} verse${labels.length === 1 ? ' is' : 's are'} already numbered 1–${labels.length}`);
   }
   // ---------------------------------------------------------------------------
@@ -111,6 +123,7 @@
     });
     if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
     clones[0].scrollIntoView({ block: 'nearest' });
+    if (/verse/i.test(part.label)) renumberVerses({ quiet: true });     // the copy gets its own number; later verses move up
     E.toast(`${part.label} inserted (${part.blocks.length - 1} line${part.blocks.length === 2 ? '' : 's'})`);
   }
 
@@ -163,7 +176,8 @@
     const words = ['No', 'One', 'Two', 'Three'];
     E.toast(`${words[n]} empty line${n === 1 ? '' : 's'} between lyrics; ${words[sec].toLowerCase()} before each section`);
   }
-  // Edit ▸ Guess the Key: from the chords in your notes
+  // Edit ▸ Song ▸ Guess the Key, Tools ▸ Guess Key: from the chords in your notes
+  E.showKey = () => showKey();
   function showKey() {
     E.closeMenus();
     const g = window.FretChords.guessKey();
@@ -266,6 +280,92 @@
   const SECTION_ICON = '<svg viewBox="0 0 24 24"><path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5" /></svg>';
   const CASE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18l4.5-12L12 18M4.6 14h5.8"/><path d="M15 12.5a2.5 2.5 0 1 1 0 3.5M20 10v8"/></svg>';
 
+  // ----- Edit ▸ Insert ▸ From Another Song ▸: another song's notes, copied in at the cursor -----
+  const LICK_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5h4v14H4zM10 5h4v14h-4z"/><path d="M16 6l3.5-1 3 13.5-3.5 1z"/></svg>';
+  const COPY_ICON = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/><path d="M11 13h6M11 16h4"/></svg>';
+  async function otherSongs() {
+    const cur = E.getVideo();
+    const r = await E.store.get('videos').catch(() => ({}));
+    const vids = Object.entries((r && r.videos) || {}).filter(([id]) => id !== cur);
+    if (!vids.length) return [];
+    const got = await E.store.get(vids.map(([id]) => `notes:${id}`)).catch(() => ({}));
+    return vids.map(([id, v]) => {
+      const n = got[`notes:${id}`];
+      const html = n && typeof n.html === 'string' ? n.html : '';
+      const words = html.replace(/<h1[^>]*>[\s\S]*?<\/h1>/i, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+      return { id, title: (v && v.title) || (n && n.title) || id, html, has: !!words || /<img/i.test(html) };
+    }).filter((x) => x.has).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+  }
+  // Another song's notes as blocks, and its sections ([Verse 1], [Chorus] … up to the next label)
+  const LABEL_RE = /^[\s\u00a0]*\[[^\]]{1,40}\]/;
+  function partsOf(html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const first = t.content.querySelector('h1');
+    if (first) first.remove();                       // that song's title stays with that song
+    t.content.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    t.content.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
+    const blocks = [...t.content.children];
+    const parts = [];
+    let cur = null;
+    blocks.forEach((b) => {
+      if (LABEL_RE.test(b.textContent)) { cur = { label: b.textContent.trim(), blocks: [b] }; parts.push(cur); }
+      else if (cur) cur.blocks.push(b);
+    });
+    const blank = (b) => !b.textContent.replace(/\u00a0/g, ' ').trim() && !(b.querySelector && b.querySelector('img'));
+    parts.forEach((p) => { while (p.blocks.length > 1 && blank(p.blocks[p.blocks.length - 1])) p.blocks.pop(); });
+    return { blocks, parts, blank };
+  }
+  const isChorus = (p) => /^\[\s*chorus\b/i.test(p.label);
+  const isVerse = (p) => /^\[\s*verse\b/i.test(p.label);
+  /** What to copy from a song: 'chorus' (its first chorus), 'verses' (all its verses), 'all'. */
+  function pieceOf(song, what) {
+    const { blocks, parts, blank } = partsOf(song.html);
+    let picked;
+    if (what === 'chorus') { const c = parts.find(isChorus); picked = c ? [c.blocks] : []; }
+    else if (what === 'verses') picked = parts.filter(isVerse).map((p) => p.blocks);
+    else {
+      const all = blocks.slice();
+      while (all.length && blank(all[0])) all.shift();
+      picked = all.length ? [all] : [];
+    }
+    if (!picked.length) return '';
+    return picked.map((bs) => bs.map((b) => b.outerHTML).join('')).join('<p><br></p>');
+  }
+  // Edit ▸ From Another Video ▸ Chorus / Verses / Everything ▸ the songs that have one
+  const WHAT = [['chorus', 'Chorus', 'its chorus'], ['verses', 'Verses', 'its verses'], ['all', 'Everything', 'all of its notes']];
+  function otherVideosMenu(m) {
+    WHAT.forEach(([what, label, about]) => {
+      m.appendChild(E.item({
+        html: `${SECTION_ICON}<span>${label}</span>`,
+        sub: (sm) => {
+          const wait = E.item({ html: '<span>Looking…</span>', disabled: true });
+          sm.appendChild(wait);
+          otherSongs().then((list) => {
+            wait.remove();
+            const have = list.filter((x) => pieceOf(x, what));
+            if (!have.length) { sm.appendChild(E.item({ html: `<span>No other song has ${what === 'all' ? 'notes' : what === 'chorus' ? 'a [Chorus]' : 'a [Verse]'} yet</span>`, disabled: true })); return; }
+            have.forEach((x) => {
+              const it = E.item({ html: `<span class="sub-name">${esc(x.title)}</span>`, onPick: () => copyFrom(x, what) });
+              it.title = `Copy ${about} from “${x.title}” in at your cursor`;
+              sm.appendChild(it);
+            });
+          });
+        },
+      }));
+    });
+  }
+  function copyFrom(x, what) {
+    E.closeMenus();
+    const html = pieceOf(x, what);
+    if (!html) { E.toast(`“${x.title}” has nothing like that to copy.`); return; }
+    // (an empty first line takes Chrome's merge into the line you're on, so nothing gets joined)
+    E.insertHtml(`<p><br></p>${html}`, caret());
+    if (window.FretChords && window.FretChords.classify) window.FretChords.classify();
+    if (what !== 'chorus') renumberVerses({ quiet: true });      // verses numbered in order again
+    E.toast(`Copied in ${what === 'chorus' ? 'the chorus' : what === 'verses' ? 'the verses' : 'the notes'} of “${x.title}”`);
+  }
+
   // The things you can put in the notes: Edit ▸ Insert, and the Section dropdown (under [Chords])
   function insertEntries() {
     const ls = loops(), ts = tabs(), ss = strums();
@@ -273,6 +373,7 @@
     const D = window.FretSongDetails;
     const items = [
       E.item({ html: `${ICON.chordEd}<span>Chord</span>`, onPick: insertChord }),
+      E.item({ html: `${LICK_ICON}<span>Lick</span>`, onPick: () => { E.closeMenus(); if (window.FretLicks) window.FretLicks.open(); } }),
       E.item({ html: `${ICON.scaleEd}<span>Scale</span>`, onPick: () => { E.closeMenus(); if (window.FretScales) window.FretScales.open(); } }),
       E.item({
         html: `${ICON.loop}<span>Loop</span>`, disabled: !ls.length,
@@ -293,6 +394,7 @@
       }),
     ];
     if (D && D.insert) items.push(E.item({ html: `${D.ICON || SECTION_ICON}<span>Song Details</span>`, onPick: D.insert }));
+    items.push(E.item({ html: `${COPY_ICON}<span>From Another Video</span>`, sub: otherVideosMenu }));
     items.forEach((x) => { x.dataset.insert = '1'; });
     return items;
   }
@@ -372,9 +474,7 @@
   };
   E.builders.toolsMenu = (menu) => {
     menu.append(
-      E.item({ html: `${ICON.chordEd}<span>Chords Editor</span>`, onPick: () => window.FretChordLib.open() }),
-      E.item({ html: `${ICON.scaleEd}<span>Scales Editor</span>`, onPick: () => window.FretScales.open() }),
-      E.item({ html: `${ICON.tabEd}<span>Tabs Editor</span>`, onPick: () => window.FretTabs.open() }),
+      // (Chords, Scales, Tabs and Strums are under Library now)
     );
   };
 

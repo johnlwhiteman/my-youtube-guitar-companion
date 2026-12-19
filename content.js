@@ -857,7 +857,63 @@
       const target = frame.contentWindow;
       getCaptions(d.videoId).then((result) => target.postMessage({ mygc: 'captions', reqId: d.reqId, result }, EXT_ORIGIN));
     }
+    else if (d.mygc === 'file' && typeof d.reqId === 'string') {
+      const target = frame.contentWindow;
+      target.postMessage({ mygc: 'file-ack', reqId: d.reqId }, EXT_ORIGIN);
+      fileOp(d).then((result) => target.postMessage({ mygc: 'file', reqId: d.reqId, result }, EXT_ORIGIN));
+    }
   });
+
+  // ----- File ▸ Open / Save / Save As for the docked editor ---------------------
+  // Chrome doesn't let the editor's frame show the file explorer or write to a file,
+  // but this page can (right after your click in the editor). It remembers the file
+  // you opened or saved, so Save writes over that file.
+  const FILE_TYPES = [{ description: 'My YouTube Guitar Companion backup (.json)', accept: { 'application/json': ['.json'] } }];
+  function fileDb() {
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open('mygc-files', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('handles');
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function lastFile() {
+    try { const db = await fileDb(); return await new Promise((res) => { const g = db.transaction('handles').objectStore('handles').get('saveFile'); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); }); } catch (_) { return null; }
+  }
+  async function rememberFile(h) {
+    try { const db = await fileDb(); await new Promise((res) => { const t = db.transaction('handles', 'readwrite'); t.objectStore('handles').put(h, 'saveFile'); t.oncomplete = res; t.onerror = res; }); } catch (_) {}
+  }
+  async function writeFile(h, text) { const w = await h.createWritable(); await w.write(text); await w.close(); }
+  async function fileOp(d) {
+    try {
+      if (!window.showSaveFilePicker) return { error: 'This version of Chrome can’t save files from here. Undock the editor and save there.' };
+      if (d.op === 'open') {
+        const [h] = await window.showOpenFilePicker({ id: 'mygc', types: FILE_TYPES, multiple: false });
+        const f = await h.getFile();
+        const text = await f.text();
+        await rememberFile(h);
+        return { ok: true, name: f.name, text, size: f.size, modified: f.lastModified };
+      }
+      const json = String(d.json || '');
+      if (d.op === 'save') {
+        const h = await lastFile();
+        if (h) {
+          let ok = (await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (!ok) ok = (await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (!ok) return { error: `Chrome didn't allow saving to ${h.name}. Press Save again and choose “Save changes” (or “Allow”), or use Save As.` };
+          try { await writeFile(h, json); return { ok: true, name: h.name }; }
+          catch (_) { /* moved or deleted: pick it again below */ }
+        }
+      }
+      const h = await window.showSaveFilePicker({ id: 'mygc', suggestedName: String(d.name || 'My-YouTube-Guitar-Companion.json'), types: FILE_TYPES });
+      await writeFile(h, json);
+      await rememberFile(h);
+      return { ok: true, name: h.name };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { cancel: true };
+      return { error: (e && e.message) || String(e) };
+    }
+  }
 
   // From the background script.
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

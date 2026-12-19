@@ -69,11 +69,15 @@
         kind: s.kind === 'video' ? 'video' : 'web',
         url, title: url ? clean(s.title).slice(0, 400) : String(s.title ?? '').replace(/\r/g, '').trim().slice(0, 5000),   // a note keeps its lines author: clean(s.author).slice(0, 300), site: clean(s.site).slice(0, 200),
         published: clean(s.published).slice(0, 10), accessed: clean(s.accessed).slice(0, 10),
-        label: clean(s.label).slice(0, 80),       // its name: Lesson, Cover … or anything you like
+        label: clean(s.label).slice(0, 80),       // its name: anything you like
+        cats: (Array.isArray(s.cats) ? s.cats : []).map((c) => clean(c).slice(0, 30)).filter(Boolean).slice(0, 12),   // its categories: Lesson, Cover …
       };
     }).filter(Boolean);
+    // Links from before categories: a name that was one of the categories becomes the category
+    out.sources.forEach((s) => { if (s.url && !s.cats.length && OLD_LABELS.includes(s.label)) { s.cats = [s.label]; s.label = ''; } });
     return out;
   }
+  const OLD_LABELS = ['Lesson', 'Tabs', 'Chords', 'Cover', 'Live', 'Original', 'Acoustic', 'Backing track', 'Lyrics', 'Other'];
 
   window.FretSongInfo = { fromUrl, cleanInfo };
 
@@ -85,8 +89,11 @@
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
   const LINK_ICON = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-  // Names to pick from; type any other you like
-  const LABELS = ['Lesson', 'Tabs', 'Chords', 'Cover', 'Live', 'Original', 'Acoustic', 'Backing track', 'Lyrics', 'Other'];
+  // Categories for links: these to start with, plus your own (add, rename or delete them; kept for every song)
+  const DEFAULT_CATS = ['Lesson', 'Tabs', 'Chords', 'Cover', 'Live', 'Original', 'Acoustic', 'Backing Track', 'Lyrics', 'Other'];
+  let cats = DEFAULT_CATS.slice();
+  E.store.get('linkCats').then((r) => { if (r && Array.isArray(r.linkCats)) cats = r.linkCats.map((c) => String(c).trim().slice(0, 30)).filter(Boolean); }).catch(() => {});
+  const saveCats = () => E.store.set({ linkCats: cats }).catch(() => {});
   /** Open a link in a window of its own (a new tab if that isn't possible). */
   function openLink(url) {
     if (!/^https?:\/\//i.test(url || '')) return;
@@ -114,12 +121,12 @@
           <div class="si-sechead"><h3>Links</h3></div>
           <ul class="si-list si-links-list"></ul>
           <form class="si-form si-linkform" autocomplete="off">
-            <input class="si-in si-l-name" type="text" list="si-labels" maxlength="80" placeholder="Name" aria-label="Name (pick one or type your own)" spellcheck="false">
+            <input class="si-in si-l-name" type="text" maxlength="80" placeholder="Name (anything you like)" aria-label="Name" spellcheck="false">
             <input class="si-in si-l-url" type="text" placeholder="Link" aria-label="Link" spellcheck="false">
+            <div class="si-cats" role="group" aria-label="Categories"></div>
             <input class="si-in si-l-text" type="text" maxlength="400" placeholder="Comment (optional)" aria-label="Comment (optional)">
             <div class="si-formacts"><button class="cl-btn primary small" type="submit">Save Link</button><button class="cl-btn small si-cancel" type="button">Cancel</button></div>
           </form>
-          <datalist id="si-labels">${LABELS.map((l) => `<option value="${l}">`).join('')}</datalist>
         </section>
       </div>
       <div class="si-foot">
@@ -226,7 +233,10 @@
         const a = h('a', 'si-link', src.label || src.site || shortUrl(src.url));
         a.href = src.url; a.title = `Open in a new window: ${src.url}`;
         a.addEventListener('click', (e) => { e.preventDefault(); openLink(src.url); });
-        main.appendChild(a);
+        const top = h('div', 'si-linkhead');
+        top.appendChild(a);
+        (src.cats || []).forEach((c) => top.appendChild(h('span', 'si-catchip', c)));
+        main.appendChild(top);
         main.appendChild(h('span', 'si-url-small', shortUrl(src.url)));
       } else if (src.label) main.appendChild(h('span', 'si-name', src.label));
       if (src.title) main.appendChild(h(links ? 'span' : 'div', links ? 'si-comment' : 'si-notetext', src.title));
@@ -270,7 +280,7 @@
     const links = info.sources.filter((x) => x.url);
     if (withLinks && links.length) {
       add('h2', 'Links');
-      links.forEach((x) => { add('p', `${x.label || x.site || shortUrl(x.url)}${x.title ? ` · ${x.title}` : ''}`, 'si-sheet-link'); add('p', x.url, 'si-sheet-url'); });
+      links.forEach((x) => { add('p', `${x.label || x.site || shortUrl(x.url)}${x.cats && x.cats.length ? ` (${x.cats.join(', ')})` : ''}${x.title ? ` · ${x.title}` : ''}`, 'si-sheet-link'); add('p', x.url, 'si-sheet-url'); });
     }
     return { root, title };
   }
@@ -290,7 +300,7 @@
     document.body.appendChild(root);
     try {
       if (kind === 'pdf' && window.FretPDF) {
-        const name = window.FretPDF.fileName(`${title} - Notebook`);
+        const name = window.FretPDF.fileName(`${title} Notebook`);
         const handle = await window.FretPDF.pickSaveLocation(name);
         if (handle === false) return;
         E.toast('Creating the PDF…');
@@ -298,7 +308,7 @@
         const savedAs = await window.FretPDF.save(blob, name, handle);
         E.toast(`Saved ${savedAs}`);
       } else if (kind === 'docx' && window.FretDocx) {
-        await window.FretDocx.save(root, `${title} - Notebook`);
+        await window.FretDocx.save(root, `${title} Notebook`);
       }
     } catch (e) { E.toast(`Couldn’t save it: ${e.message}`, true); } finally { root.remove(); }
   }
@@ -306,8 +316,8 @@
   async function saveText(withLinks) {
     const title = $o('.si-title').textContent.replace(/^Notebook\s*·\s*/, '') || 'Notebook';
     const links = info.sources.filter((x) => x.url);
-    const txt = [title, '', (info.doc || '').replace(/\s+$/, ''), ...(withLinks && links.length ? ['', 'Links', ...links.map((x) => `${x.label || x.site || shortUrl(x.url)}${x.title ? ` · ${x.title}` : ''}\n${x.url}`)] : [])].join('\n').replace(/\n/g, '\r\n') + '\r\n';
-    const name = `${title.replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Notebook'} - Notebook.txt`;
+    const txt = [title, '', (info.doc || '').replace(/\s+$/, ''), ...(withLinks && links.length ? ['', 'Links', ...links.map((x) => `${x.label || x.site || shortUrl(x.url)}${x.cats && x.cats.length ? ` (${x.cats.join(', ')})` : ''}${x.title ? ` · ${x.title}` : ''}\n${x.url}`)] : [])].join('\n').replace(/\n/g, '\r\n') + '\r\n';
+    const name = `${title.replace(/[\\/:*?"<>|#&'%]+/g, ' ').trim().replace(/[\s-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'Song'}-Notebook.txt`;
     const blob = new Blob([txt], { type: 'text/plain' });
     try {
       if (window.showSaveFilePicker) {
@@ -334,17 +344,86 @@
     if (b.dataset.k === 'txt') saveText(wl); else saveAs(b.dataset.k, wl);
   });
 
+  // ----- Categories in the link form: tick any number; + to add your own; Edit Categories to rename or delete -----
+  let picked = new Set(), managing = false;
+  function renderCats() {
+    const box = $o('.si-cats');
+    box.textContent = '';
+    box.appendChild(h('span', 'si-catlbl', 'Categories'));
+    // ones on links that aren't in the list (deleted or from elsewhere) still show while picked
+    const list = [...cats, ...[...picked].filter((c) => !cats.includes(c))];
+    list.forEach((c) => {
+      const on = picked.has(c);
+      const chip = h('span', `si-cat${on ? ' on' : ''}${managing ? ' managing' : ''}`);
+      const b = h('button', 'si-cat-name', c);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on);
+      b.title = managing ? 'Rename it' : on ? 'Click to take this category off' : 'Click to add this category';
+      b.addEventListener('click', () => {
+        if (managing) return renameCat(c, chip);
+        if (picked.has(c)) picked.delete(c); else picked.add(c);
+        renderCats();
+      });
+      chip.appendChild(b);
+      if (managing && cats.includes(c)) {
+        const del = h('button', 'si-cat-del', '✕');
+        del.type = 'button'; del.title = `Delete “${c}” from the list (links keep it)`;
+        del.addEventListener('click', () => { cats = cats.filter((x) => x !== c); saveCats(); renderCats(); });
+        chip.appendChild(del);
+      }
+      box.appendChild(chip);
+    });
+    const add = h('button', 'si-cat-add', '+ Category');
+    add.type = 'button'; add.title = 'Add a category of your own';
+    add.addEventListener('click', () => addCat(add));
+    const man = h('button', 'si-cat-manage', managing ? 'Done' : 'Edit Categories');
+    man.type = 'button'; man.title = managing ? 'Back to picking' : 'Rename or delete categories';
+    man.addEventListener('click', () => { managing = !managing; renderCats(); });
+    box.append(add, man);
+  }
+  function inlineInput(anchor, value, done) {
+    const inp = h('input', 'si-in si-cat-input');
+    inp.type = 'text'; inp.maxLength = 30; inp.value = value; inp.placeholder = 'Category';
+    anchor.replaceWith(inp);
+    inp.focus(); inp.select();
+    let fin = false;
+    const finish = (ok) => { if (fin) return; fin = true; const v = inp.value.trim().replace(/\s+/g, ' ').slice(0, 30); done(ok && v ? v : null); renderCats(); };
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    inp.addEventListener('blur', () => finish(true));
+  }
+  function addCat(anchor) {
+    inlineInput(anchor, '', (v) => {
+      if (!v) return;
+      const same = cats.find((c) => c.toLowerCase() === v.toLowerCase());
+      if (!same) { cats.push(v); saveCats(); }
+      picked.add(same || v);
+    });
+  }
+  function renameCat(old, chip) {
+    inlineInput(chip, old, (v) => {
+      if (!v || v === old) return;
+      if (cats.some((c) => c !== old && c.toLowerCase() === v.toLowerCase())) { E.toast(`There's already a “${v}”`, true); return; }
+      cats = cats.map((c) => (c === old ? v : c)); saveCats();
+      if (picked.delete(old)) picked.add(v);
+      // this song's links follow the new name
+      let n = 0;
+      info.sources.forEach((s2) => { if (s2.cats && s2.cats.includes(old)) { s2.cats = s2.cats.map((c) => (c === old ? v : c)); n++; } });
+      if (n) { save(); render(); }
+    });
+  }
+
   // Edit: the entry goes into its form; Save Note / Save Link keeps the change, Cancel doesn't
   function startEdit(src) {
     confirmDel = null;
     clearForm($o('.si-linkform'));
     editing = src.id;
     $o('.si-l-name').value = src.label; $o('.si-l-url').value = src.url; $o('.si-l-text').value = src.title;
+    picked = new Set(src.cats || []); managing = false; renderCats();
     $o('.si-l-name').focus();
     render();
     formFor(src.id).scrollIntoView({ block: 'nearest' });
   }
-  function clearForm(f) { f.querySelectorAll('input, textarea').forEach((i) => { i.value = ''; }); }
+  function clearForm(f) { f.querySelectorAll('input, textarea').forEach((i) => { i.value = ''; }); picked = new Set(); managing = false; renderCats(); }
   function cancel(f) {
     clearForm(f);
     if (editing && formFor(editing) === f) editing = null;
@@ -368,8 +447,9 @@
     const name = $o('.si-l-name').value.trim().slice(0, 80), text = $o('.si-l-text').value.trim().slice(0, 400);
     const old = editing && entry(editing) && entry(editing).url ? entry(editing) : null;
     let src = old;
-    if (old) Object.assign(old, { url: u.url, kind: u.kind, site: u.site, label: name, title: text });
-    else { src = { id: newId(), kind: u.kind, url: u.url, title: text, author: '', site: u.site, published: '', accessed: today(), label: name }; info.sources.push(src); }
+    const cs = [...picked].slice(0, 12);
+    if (old) Object.assign(old, { url: u.url, kind: u.kind, site: u.site, label: name, title: text, cats: cs });
+    else { src = { id: newId(), kind: u.kind, url: u.url, title: text, author: '', site: u.site, published: '', accessed: today(), label: name, cats: cs }; info.sources.push(src); }
     editing = null; clearForm($o('.si-linkform')); save(); render();
     // a YouTube link with no name: use the video's title
     if (!src.label && u.youtubeId) {
@@ -392,6 +472,7 @@
     renderDates();
     render();
     $o('.si-doc').value = info.doc || '';
+    picked = new Set(); managing = false; renderCats();
     $o('.si-saved').textContent = '';
     $o('.si-pl').disabled = !info.sources.some((x) => x.url);
     $o('.si-doc').focus();
@@ -410,15 +491,55 @@
   document.addEventListener('keydown', (e) => { if (!overlay.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }, true);
   E.onVideo((id) => { if (!overlay.hidden) { if (id) open(); else close(); } });
 
-  // ----- Notes (on the menu bar): opens the window straight away (there once a song is open) -----
-  const btn = document.getElementById('notesBtn');
-  if (btn) {
-    btn.removeAttribute('data-menu');
-    btn.title = 'Notebook: this song’s own notebook, with your notes and links';
-    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (!overlay.hidden) close(); else open(); });
-    const sync = () => { const off = !E.getVideo(); btn.disabled = off; btn.title = off ? 'Notebook: open a video first (each song has its own notebook)' : 'Notebook: this song’s own notebook, with your notes and links'; };
-    E.onVideo(sync);
-    sync();
+  // ----- Notebook (on the menu bar): a menu with Editor, then this song's saved links -----
+  let menuLinks = [];          // the links of the song you're on
+  let menuFor = null;
+  async function loadMenuLinks(id) {
+    menuFor = id || null;
+    if (!id) { menuLinks = []; return; }
+    try {
+      const r = await E.store.get(`info:${id}`);
+      if (menuFor !== id) return;
+      menuLinks = cleanInfo(r && r[`info:${id}`]).sources.filter((x) => x.url);
+    } catch (_) { menuLinks = []; }
   }
+  E.onVideo((id) => { loadMenuLinks(id); });
+  loadMenuLinks(E.getVideo());
+  const linkName = (x) => {
+    if (x.label) return x.label;
+    try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch (_) { return x.url; }
+  };
+  E.builders.notebookMenu = (menu) => {
+    const id = E.getVideo();
+    if (vid === id && info) menuLinks = info.sources.filter((x) => x.url);   // what you just changed
+    menu.appendChild(E.item({
+      html: `<span>Editor</span>`,
+      hint: id ? '' : 'Open a video first',
+      disabled: !id,
+      onPick: () => { E.closeMenus(); open(); },
+    }));
+    const g = document.createElement('div');
+    g.className = 'menu-group';
+    g.textContent = 'Links';
+    menu.appendChild(g);
+    if (!id || !menuLinks.length) {
+      const empty = document.createElement('div');
+      empty.className = 'menu-item lp-empty';
+      empty.textContent = id ? 'No links saved yet (add them in the Editor)' : 'No song open';
+      menu.appendChild(empty);
+      return;
+    }
+    menuLinks.forEach((x) => {
+      const it = E.item({
+        html: `<span class="nb-linkname">${esc(linkName(x))}</span>`,
+        hint: (x.cats || []).join(', '),
+        onPick: () => { E.closeMenus(); openLink(x.url); },
+      });
+      it.title = x.title ? `${x.url}\n${x.title}` : x.url;
+      menu.appendChild(it);
+    });
+  };
+  const btn = document.getElementById('notesBtn');
+  if (btn) btn.title = 'Notebook: the Editor for this song’s notes and links, and the saved links';
   window.FretSongInfo.open = open;
 })();

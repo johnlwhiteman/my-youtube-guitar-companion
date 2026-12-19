@@ -276,9 +276,9 @@
   const overlay = h('div', 'cl-overlay sc-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Scales Editor">
+    <div class="cl-win" role="dialog" aria-modal="true" aria-label="Scales">
       <div class="cl-head">
-        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Scales Editor</span>
+        <span class="cl-title"><svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>Scales</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="cl-headctl"></div>
@@ -609,7 +609,7 @@
         guess.appendChild(h('span', `cl-ident-badge ${g.exact ? 'have' : 'new'}`, g.exact ? '(already in library)' : 'New'));
         if (g.same.length) guess.appendChild(h('div', 'sc-guess-also', `Same notes as: ${g.same.slice(0, 4).join(', ')}`));
         if (!g.exact && g.near.length) guess.appendChild(h('div', 'sc-guess-also', `Close to: ${g.near.slice(0, 3).join(', ')}`));
-        if (ed.isNew && !ed.named) { ed.name = g.exact ? `My ${g.exact.name}`.slice(0, 30) : 'My Scale'; input.value = ed.name; }
+        if (ed.isNew && !ed.named) { ed.name = (g.exact ? `My-${g.exact.name}` : 'My-Scale').replace(/\s+/g, '-').slice(0, 30); input.value = ed.name; }
       }
     }
     detail.append(chips, info, guess, wrap, h('div', 'cl-hint', 'Click the interval buttons or a spot on the fretboard to add or remove that note.'));

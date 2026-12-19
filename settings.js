@@ -34,7 +34,7 @@
     <div class="fd-body">
       <section class="st-sec">
         <h3>Microphone (Input)</h3>
-        <p class="st-note">What the Mic Tuner, Note Finder, Ear Training, Scales and the strumming timing check listen to. Play: the bar that moves is the one that hears you.</p>
+        <p class="st-note">What the Mic Tuner, Note Finder, Ear Training and Scales listen to. Play: the bar that moves is the one that hears you.</p>
         <div class="fd-micpick st-micpick"></div>
       </section>
       <section class="st-sec">

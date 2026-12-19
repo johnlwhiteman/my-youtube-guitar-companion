@@ -29,7 +29,7 @@
       <div class="fd-micpick" hidden></div>
       <div class="fd-row">
         <button class="tn-btn primary nf-listen" type="button" title="Play a note: it finds it"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Listen</span></button>
-        <button class="tn-btn nf-mic" type="button" title="Which microphone it listens to">Microphone…</button>
+        <button class="nf-setmic" type="button" title="Open Settings to choose the microphone" hidden>Choose your microphone in Settings</button>
         <span class="fd-sep"></span>
         <label class="fd-field"><span class="fd-lbl">Note</span><select class="cl-select nf-note"></select></label>
         <label class="fd-field"><span class="fd-lbl">Octave</span><select class="cl-select nf-oct"></select></label>
@@ -103,20 +103,21 @@
       doneLabel: 'Done',
     });
   }
-  $('.nf-mic').addEventListener('click', () => { if ($('.fd-micpick').hidden) showInputs(false); else MT().closePicker($('.fd-micpick')); });
+  // The microphone is chosen in Settings: until it is, a link there (it listens to the default one meanwhile)
+  const syncMic = (missing) => { $('.nf-setmic').hidden = !(missing || (MT() && MT().chosen && !MT().chosen())); if (missing) $('.nf-setmic').textContent = 'That microphone isn’t there: choose one in Settings'; };
+  $('.nf-setmic').addEventListener('click', () => { if (window.FretSettings) window.FretSettings.open(); });
 
   // ----- Listening: the pitch of the note you play -----
   let L = null;
   async function listen() {
     if (L) return stopListening();
-    if (MT() && MT().chosen && !MT().chosen()) { showInputs(true); msg('Choose your microphone (play: the bar that moves is the one that hears you).'); return; }
     MT() && MT().closePicker($('.fd-micpick'));
     let stream;
     try {
       const id = MT() && MT().deviceId ? await MT().deviceId() : '';
       const opts = (dev) => ({ audio: { deviceId: dev ? { exact: dev } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       try { stream = await navigator.mediaDevices.getUserMedia(opts(id)); } catch (e) { if (e && e.name === 'OverconstrainedError') stream = await navigator.mediaDevices.getUserMedia(opts('')); else throw e; }
-    } catch (e) { showInputs(true); msg('Couldn’t open the microphone: choose one below (it shows how to allow it, if it’s blocked).', true); return; }
+    } catch (e) { syncMic(true); msg(e && e.name === 'NotAllowedError' ? 'Chrome isn’t allowed to use the microphone: allow it in Settings (Microphone).' : 'Couldn’t open the microphone: check it in Settings.', true); return; }
     const ctx = new AudioContext();
     const an = ctx.createAnalyser(); an.fftSize = 8192;
     ctx.createMediaStreamSource(stream).connect(an);
@@ -157,7 +158,7 @@
     E.closeMenus();
     ov.hidden = false;
     render();
-    showInputs(false);                     // every input, with a level bar, at the start
+    syncMic(false);                        // (a link to Settings until a microphone is chosen)
   }
   window.addEventListener('mygc:tuning-changed', () => { if (!ov.hidden) render(); });
 

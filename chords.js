@@ -119,7 +119,8 @@
     }
     return chords > 0;
   }
-  const SECTION_RE = /^\s*\[[^\]]{1,40}\]\s*$/;
+  // [Verse 1], [Chorus] … with or without a comment after it on the same line ([Verse 2] softly)
+  const SECTION_RE = /^[\s\u00a0]*\[[^\]]{1,40}\](?:[\s\u00a0].*)?$/;
   // A tab line: a string name, then |, frets, dashes and techniques (e|-0--3-|)
   const TAB_RE = /^\s*[A-Ga-g][#b]?\s*\|[-\d|hpbrstx\/\\~^().*\s]*$/;
 
@@ -608,7 +609,7 @@
   }
 
   // A card: name, diagram, ‹ 1/12 › to choose the fingering.
-  function fillCard(card, name, idx, onStep) {
+  function fillCard(card, name, idx, onStep, onEdit, all) {
     card.textContent = '';
     const list = voicings(name);
     const head = document.createElement('div');
@@ -635,13 +636,34 @@
       nav.textContent = 'Unknown chord';
     }
     card.appendChild(nav);
+    // the pop-up: "Apply to All G" once this chord differs from the others with its name
+    if (all && all.label) {
+      const ap = document.createElement('button');
+      ap.type = 'button';
+      ap.className = 'ch-applyall';
+      ap.textContent = all.label;
+      ap.title = all.title || '';
+      ap.addEventListener('mousedown', (e) => e.preventDefault());
+      ap.addEventListener('click', (e) => { e.stopPropagation(); all.onApply(); });
+      card.appendChild(ap);
+    }
+    if (onEdit) {
+      const ed = document.createElement('button');
+      ed.type = 'button';
+      ed.className = 'ch-edit';
+      ed.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Chords…</span>';
+      ed.title = 'Open Chords: pick another chord or fingering (or make your own) for this one';
+      ed.addEventListener('mousedown', (e) => e.preventDefault());
+      ed.addEventListener('click', (e) => { e.stopPropagation(); onEdit(); });
+      card.appendChild(ed);
+    }
   }
 
   // Changed in the notes: save it (and make it undoable).
   const notesChanged = () => editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatSetBlockTextDirection' }));
 
   // Give one chord in the text its own fingering.
-  function setOccurrence(occ, i) {
+  function setOccurrence(occ, i, quiet) {
     const v = wrapIdx(occ.name, i);
     let span = occ.span;
     if (!span) {
@@ -654,7 +676,7 @@
       r.surroundContents(span);
     }
     span.dataset.v = String(v);
-    notesChanged();
+    if (!quiet) notesChanged();
     return span;
   }
 
@@ -719,8 +741,50 @@
   // Chord lines in the notes
   // ---------------------------------------------------------------------------
   const blocks = () => editor.querySelectorAll(':scope > p, :scope > div, :scope > h1, :scope > h2, :scope > h3, :scope > blockquote');
+  // A comment after a section label ([Verse 2] softly): bold, in the chord lines' font.
+  // It's marked once you've moved off the line (so typing isn't disturbed).
+  function unwrapComment(sp) {
+    const parent = sp.parentNode;
+    while (sp.firstChild) parent.insertBefore(sp.firstChild, sp);
+    sp.remove();
+    parent.normalize();
+  }
+  function sectionComments() {
+    editor.querySelectorAll('.fn-seccomment').forEach((sp) => {
+      const b = sp.closest('.fn-section');
+      if (!b || b.parentElement !== editor) unwrapComment(sp);
+    });
+    const sel = getSelection();
+    const at = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    editor.querySelectorAll(':scope > .fn-section').forEach((b) => {
+      if (at && b.contains(at)) return;                        // you're writing on it
+      const text = b.textContent;
+      const cut = text.indexOf(']') + 1;
+      const rest = text.slice(cut);
+      const have = b.querySelectorAll('.fn-seccomment');
+      if (have.length === 1 && have[0].textContent === rest && rest.trim()) return;
+      have.forEach(unwrapComment);
+      if (!rest.replace(/\u00a0/g, ' ').trim()) return;
+      // the range from just after "]" to the end of the line
+      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      let n, pos = 0, start = null;
+      while ((n = w.nextNode())) {
+        if (pos + n.data.length >= cut) { start = { n, off: cut - pos }; break; }
+        pos += n.data.length;
+      }
+      if (!start) return;
+      const r = document.createRange();
+      r.setStart(start.n, start.off);
+      r.setEnd(b, b.childNodes.length);
+      const sp = document.createElement('span');
+      sp.className = 'fn-seccomment';
+      sp.appendChild(r.extractContents());
+      r.insertNode(sp);
+      b.querySelectorAll('br').forEach((x) => { if (x.parentNode === sp && !x.nextSibling) x.remove(); });
+    });
+  }
   function classify() {
-    let prevChord = false;
+    let prevChord = false, prevTab = false;
     for (const b of blocks()) {
       const text = b.textContent;
       const isHeading = /^H[1-3]$/.test(b.tagName);
@@ -728,14 +792,15 @@
       if (b.classList.contains('fn-strum') && !text.trim()) { b.classList.remove('fn-strum'); if (!b.classList.length) b.removeAttribute('class'); }
       if (b.classList.contains('fn-strum')) {        // strum lines: "D   D U" isn't a line of D chords
         ['fn-chordline', 'fn-lyric', 'fn-section', 'fn-tab'].forEach((c) => b.classList.remove(c));
-        prevChord = false;
+        prevChord = false; prevTab = false;
         continue;
       }
       const chord = !isHeading && isChordLine(text);
       const section = !isHeading && !chord && SECTION_RE.test(text);
       if (b.classList.contains('fn-chordsbar')) b.classList.remove('fn-chordsbar');   // (an older version's marker)
-      const tabLine = !isHeading && !chord && !section && TAB_RE.test(text);
-      const lyric = !isHeading && !chord && !section && prevChord && text.trim() !== '';
+      // a tab line, or the ticks under a tab (|   |   |)
+      const tabLine = !isHeading && !chord && !section && (TAB_RE.test(text) || (prevTab && /^[\s\u00a0|]*\|[\s\u00a0|]*$/.test(text)));
+      const lyric = !isHeading && !chord && !section && !tabLine && prevChord && text.trim() !== '';
       const blank = !isHeading && !text.trim() && !b.querySelector('img, hr');   // an empty line (spacing between lines skips these)
       if (b.classList.contains('fn-blank') !== blank) b.classList.toggle('fn-blank', blank);
       if (b.classList.contains('fn-chordline') !== chord) b.classList.toggle('fn-chordline', chord);
@@ -744,7 +809,9 @@
       if (b.classList.contains('fn-tab') !== tabLine) b.classList.toggle('fn-tab', tabLine);
       if (!b.classList.length) b.removeAttribute('class');
       prevChord = chord;
+      prevTab = tabLine;
     }
+    sectionComments();
     // Write chords the standard way (AM7 → Am7) once you've moved past them.
     let fixedAny = false;
     const sel = getSelection();
@@ -809,19 +876,414 @@
     }
     return null;
   }
-  function hidePop() { clearTimeout(hideTimer); popover.hidden = true; popOcc = null; }
+  let popEdit = null;          // editing the chord right in the pop-up
+  let popSticky = false;       // shown on a chord you just renamed (stays put)
+  function hidePop() { clearTimeout(hideTimer); popover.hidden = true; popOcc = null; popEdit = null; popSticky = false; popover.classList.remove('editing'); }
   const hidePopSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hidePop, 200); };
+  // The same-name chords, last first (so wrapping one doesn't move the ones before it),
+  // with the one being pointed at marked.
+  function sameName(occ, name = occ.name) {
+    const list = occurrences().filter((o) => o.name === name);
+    const me = list.find((o) => (occ.span && o.span === occ.span) || (o.local.node === occ.local.node && o.local.start === occ.local.start));
+    return { list: list.reverse(), me };
+  }
+  // The last chord changed with the Chord Editor: its old name, so the others can follow.
+  let lastReplace = null;     // { span, from, to, i }
+  // Renamed one chord (G → G6): the others with the old name can follow.
+  function renameOffer() {
+    if (!(lastReplace && popOcc.span && popOcc.span === lastReplace.span && lastReplace.span.isConnected && popOcc.name === lastReplace.to)) return null;
+    const { from, to, i } = lastReplace;
+    const rest = occurrences().filter((o) => o.name === from).length;
+    if (!rest) return null;
+    return {
+      label: `Change All ${rest} ${from} → ${to}`,
+      title: `Change the other ${rest} ${from} chord${rest === 1 ? '' : 's'} in your notes to ${to} (this fingering)`,
+      onApply: () => {
+        sameName(popOcc, from).list.forEach((o) => replaceOcc(o, to, i, true));
+        notesChanged(); renderPanel();
+        lastReplace = null;
+        E.toast(`All ${from} → ${to}`);
+        drawPop();
+      },
+    };
+  }
+  function applyAllOffer() {
+    const name = popOcc.name;
+    // a fingering picked with ‹ ›: the other chords with this name can use it too
+    const others = occurrences().filter((o) => o.name === name && !(popOcc.span ? o.span === popOcc.span : (o.local.node === popOcc.local.node && o.local.start === popOcc.local.start)));
+    if (!others.length) return null;                       // the only one with this name
+    return {
+      label: `Apply to All ${name}`,
+      title: others.every((o) => o.v === popOcc.v) ? `All ${others.length + 1} ${name} chords already use this fingering (${popOcc.v + 1})` : `Use this fingering (${popOcc.v + 1}) for all ${others.length + 1} ${name} chords in your notes`,
+      onApply: () => {
+        const v = popOcc.v;
+        const { list, me } = sameName(popOcc);
+        let mine = null;
+        list.forEach((o) => { const sp = setOccurrence(o, v, true); if (o === me) mine = sp; });
+        notesChanged();
+        if (mine) popOcc = { ...popOcc, span: mine };
+        renderPanel();
+        E.toast(`All ${name}: fingering ${v + 1}`);
+        drawPop();
+      },
+    };
+  }
   function drawPop() {
     fillCard(popover, popOcc.name, popOcc.v, (i) => {
       const span = setOccurrence(popOcc, i);
       if (span) { popOcc = { ...popOcc, span, v: wrapIdx(popOcc.name, i) }; drawPop(); }
       renderPanel();
+    }, window.FretChordLib ? () => {
+      // Chord Editor: it opens on this chord; what you pick there replaces it here
+      const occ = popOcc;
+      hidePop();
+      window.FretChordLib.open({ insertAfter: { name: occ.name, fn: (name, i) => insertAfterOcc(occ, name, i) }, replace: { name: occ.name, v: occ.v, onPick: (name, i) => {
+        const span = replaceOcc(occ, name, i);
+        if (span && name !== occ.name) { lastReplace = { span, from: occ.name, to: name, i }; setTimeout(() => reopenOn(span), 50); }
+      } } });
+    } : null, applyAllOffer());
+    const ren = renameOffer();
+    if (ren) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ch-applyall ch-renameall';
+      b.textContent = ren.label; b.title = ren.title;
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); ren.onApply(); });
+      popover.insertBefore(b, popover.querySelector('.ch-applyall, .ch-edit'));
+    }
+    // the chart itself: click to change it
+    const svg = popover.querySelector('svg.ch-svg');
+    const cur = voicings(popOcc.name)[popOcc.v];
+    if (svg && cur) { makeEditable(svg, cur, editAt); svg.title = ''; }
+    else if (!cur) {
+      // a name the library has no shape for: make one
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'ch-applyall'; add.textContent = 'Add to Library';
+      add.title = `Make a ${popOcc.name} shape and keep it in your chords (Mine)`;
+      add.addEventListener('mousedown', (ev) => ev.preventDefault());
+      add.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        newEdit(null);
+        drawPopEdit();
+      });
+      popover.insertBefore(add, popover.querySelector('.ch-edit'));
+    }
+  }
+
+  // ----- Change the chord right on its chart in the pop-up -----
+  // Click a fret: a finger there (again: open). Above the nut: open ○ / muted ×.
+  // Nothing is renamed for you: it keeps its name unless you pick another name it
+  // could be, or type one. A shape the library doesn't have can be added (Mine).
+  function chartGeometry(svg, v) {
+    const n = v ? v.frets.length : tuning.length;
+    const gap = (n > 6 ? 10 : 12) * widthScale(), left = 20, top = 18, fretH = 15, rows = 5;
+    const fretted = v ? v.frets.filter((f) => f > 0) : [];
+    const maxF = fretted.length ? Math.max(...fretted) : 0;
+    const minF = fretted.length ? Math.min(...fretted) : 0;
+    const base = maxF <= rows ? 1 : minF;
+    const X = (i) => left + (lefty ? n - 1 - i : i) * gap;
+    return { n, gap, top, fretH, rows, base, X };
+  }
+  // Clickable spots over a chart (the one the pop-up drew)
+  function makeEditable(svg, v, onSet) {
+    const g = chartGeometry(svg, v);
+    for (let i = 0; i < g.n; i++) {
+      const x = g.X(i);
+      const topHit = el('rect', { x: x - g.gap / 2, y: 0, width: g.gap, height: g.top, class: 'ch-hit' }, svg);
+      topHit.addEventListener('click', (e) => { e.stopPropagation(); onSet(i, 'top'); });
+      for (let r = 0; r < g.rows; r++) {
+        const hit = el('rect', { x: x - g.gap / 2, y: g.top + r * g.fretH, width: g.gap, height: g.fretH, class: 'ch-hit' }, svg);
+        hit.addEventListener('click', (e) => { e.stopPropagation(); onSet(i, g.base + r); });
+      }
+    }
+    svg.classList.add('ch-editable');
+  }
+  function newEdit(cur) {
+    const n = tuning.length;
+    const ok = cur && cur.frets.length === n;
+    popEdit = {
+      frets: ok ? cur.frets.slice() : new Array(n).fill(-1),
+      fingers: ok ? cur.fingers.slice() : new Array(n).fill(0),
+      name: popOcc.name, occ: popOcc,
+    };
+    popover.classList.add('editing');
+  }
+  // Click a fret: finger 1 there; click it again: 2, 3, 4, then off (open).
+  // Above the nut: open ○ ↔ muted ×.
+  function editAt(i, f) {
+    if (!popEdit) newEdit(voicings(popOcc.name)[popOcc.v]);
+    const { frets, fingers } = popEdit;
+    if (f === 'top') { frets[i] = frets[i] < 0 ? 0 : (frets[i] === 0 ? -1 : 0); fingers[i] = 0; }
+    else if (frets[i] !== f) {
+      frets[i] = f;
+      const used = new Set(fingers.filter((x, k) => k !== i && frets[k] > 0));
+      fingers[i] = [1, 2, 3, 4].find((x) => !used.has(x)) || 1;
+    } else if (fingers[i] < 4) fingers[i] += 1;
+    else { frets[i] = 0; fingers[i] = 0; }
+    drawPopEdit();
+  }
+  const sameShape = (x, e) => x.frets.join(',') === e.frets.join(',') && x.fingers.join(',') === e.fingers.join(',');
+  function drawPopEdit() {
+    const e = popEdit;
+    const occName = e.occ.name;
+    const nm = () => e.name.trim();
+    const v = { frets: e.frets.slice(), fingers: e.fingers.slice() };
+    const empty = e.frets.every((f) => f < 0);
+    popover.textContent = '';
+    const mk = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    const noFocus = (b) => { b.type = 'button'; b.addEventListener('mousedown', (ev) => ev.preventDefault()); return b; };
+
+    // header: the name, and whether this shape is in the library
+    const head = mk('div', 'pe-head');
+    const title = mk('div', 'pe-title', nm() || occName);
+    const badge = mk('span', 'pe-badge');
+    head.append(title, badge);
+    popover.appendChild(head);
+
+    // the chart (bigger, clickable)
+    const svg = diagram(v, nm() || occName);
+    svg.classList.add('pe-chart');
+    makeEditable(svg, v, editAt);
+    popover.appendChild(svg);
+
+    // move the shape up / down the neck
+    const fretted = e.frets.filter((f) => f > 0);
+    const move = mk('div', 'pe-move');
+    const mv = (label, title2, d) => {
+      const b = noFocus(mk('button', 'pe-iconbtn', label));
+      b.title = title2;
+      b.disabled = !fretted.length || (d < 0 ? Math.min(...fretted) <= 1 : Math.max(...fretted) >= 22);
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); e.frets = e.frets.map((f) => (f > 0 ? f + d : f)); drawPopEdit(); });
+      return b;
+    };
+    move.append(mv('‹', 'Move the shape down the neck', -1), mk('span', 'pe-movelbl', 'Move'), mv('›', 'Move the shape up the neck', 1));
+    popover.appendChild(move);
+    popover.appendChild(mk('div', 'pe-hint', 'Click a fret: finger 1 → 2 → 3 → 4 → off. Above the nut: open ○ / muted ×.'));
+
+    // name
+    const nameRow = mk('label', 'pe-field');
+    nameRow.appendChild(mk('span', 'pe-lbl', 'Name'));
+    const inp = mk('input', 'pe-input');
+    inp.maxLength = 20; inp.value = e.name; inp.spellcheck = false;
+    inp.setAttribute('aria-label', 'Chord name');
+    nameRow.appendChild(inp);
+    popover.appendChild(nameRow);
+    const could = empty ? [] : namesFor(e.frets, 4);
+    const chips = mk('div', 'pe-chips');
+    popover.appendChild(chips);
+    const msg = mk('div', 'pe-msg');
+    popover.appendChild(msg);
+
+    // actions: Use / Add to Library · Apply to All … · Cancel
+    const main = noFocus(mk('button', 'pe-btn primary'));
+    popover.appendChild(main);
+    const sameCount = occurrences().filter((o) => o.name === occName).length;
+    let allBtn = null;
+    if (sameCount > 1) { allBtn = noFocus(mk('button', 'pe-btn')); popover.appendChild(allBtn); }
+    const cancel = noFocus(mk('button', 'pe-link', 'Cancel'));
+    popover.appendChild(cancel);
+
+    const refresh = () => {
+      const name = nm();
+      const valid = !empty && CUSTOM_NAME.test(name);
+      const k = valid ? voicings(name).findIndex((x) => sameShape(x, e)) : -1;
+      title.textContent = name || occName;
+      badge.hidden = !valid;
+      badge.textContent = k >= 0 ? 'In library' : 'New shape';
+      badge.classList.toggle('new', k < 0);
+      chips.textContent = '';
+      const others = could.filter((x) => x !== name);
+      if (others.length) {
+        chips.appendChild(mk('span', 'pe-lbl', 'Could also be'));
+        others.forEach((x) => {
+          const c = noFocus(mk('button', 'pe-chip', x));
+          c.title = `Call it ${x}`;
+          c.addEventListener('click', (ev) => { ev.stopPropagation(); e.name = x; inp.value = x; refresh(); });
+          chips.appendChild(c);
+        });
+      }
+      msg.classList.toggle('err', !valid);
+      msg.textContent = empty ? 'Click the frets to make the chord.'
+        : !name ? 'Give it a name.'
+        : !CUSTOM_NAME.test(name) ? 'One word, up to 20 letters (no spaces).'
+        : k >= 0 ? `${name} fingering ${k + 1} from the library.`
+        : `Add to Library keeps this ${name} in your chords (Mine).`;
+      main.textContent = k >= 0 || !valid ? 'Use' : 'Add to Library';
+      main.title = k >= 0 ? `Put this ${name} here in your notes` : `Keep this shape as ${name || '…'} in your chords (Mine), and put it here in your notes`;
+      main.disabled = !valid;
+      if (allBtn) {
+        allBtn.textContent = `Apply to All ${sameCount} ${occName}`;
+        allBtn.title = `Put this ${name || occName} in place of all ${sameCount} ${occName} chords in your notes${k < 0 && valid ? ' (it’s added to the library too)' : ''}`;
+        allBtn.disabled = !valid;
+      }
+    };
+    inp.addEventListener('input', () => { e.name = inp.value; refresh(); });
+    inp.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); if (!main.disabled) main.click(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); hidePop(); }
     });
+    const fail = (err) => { msg.textContent = err.message; msg.classList.add('err'); };
+    main.addEventListener('click', (ev) => { ev.stopPropagation(); usePopEdit(false).catch(fail); });
+    if (allBtn) allBtn.addEventListener('click', (ev) => { ev.stopPropagation(); usePopEdit(true).catch(fail); });
+    cancel.addEventListener('click', (ev) => { ev.stopPropagation(); hidePop(); });
+    refresh();
+    placePop();
+  }
+  async function usePopEdit(all = false) {
+    const e = popEdit;
+    const name = e.name.trim();
+    if (!CUSTOM_NAME.test(name) || e.frets.every((f) => f < 0)) return;
+    let i = voicings(name).findIndex((x) => sameShape(x, e));
+    if (i < 0) {
+      await addCustom({ name, frets: e.frets.slice(), fingers: e.fingers.slice(), tuning: tuning.slice() });
+      i = voicings(name).findIndex((x) => sameShape(x, e));
+      E.toast(`Added ${name} to your chords (Mine)`);
+    }
+    const occ = e.occ;
+    hidePop();
+    i = Math.max(0, i);
+    if (all) {                                   // every chord named like this one
+      const { list } = sameName(occ);
+      if (name === occ.name) list.forEach((o) => setOccurrence(o, i, true));
+      else list.forEach((o) => replaceOcc(o, name, i, true));
+      notesChanged(); renderPanel();
+      E.toast(`All ${list.length} ${occ.name} → ${name}${name === occ.name ? ` (fingering ${i + 1})` : ''}`);
+      return;
+    }
+    if (name === occ.name) { setOccurrence(occ, i); renderPanel(); return; }
+    const span = replaceOcc(occ, name, i);
+    if (span) { lastReplace = { span, from: occ.name, to: name, i }; reopenOn(span); }
+  }
+  // Put another chord (and fingering) where a chord is in the notes, keeping the columns
+  // of the chord line: the spaces after it shrink or grow by the difference.
+  function replaceOcc(occ, name, i, quiet) {
+    let span = occ.span;
+    if (!span || !span.isConnected) {
+      const { node, start, end } = occ.local;
+      if (!node.isConnected || end > node.data.length) { E.toast('That chord has moved: point at it again', true); return; }
+      const r = document.createRange();
+      r.setStart(node, start); r.setEnd(node, end);
+      span = document.createElement('span');
+      span.className = 'fn-chord';
+      r.surroundContents(span);
+    }
+    const diff = name.length - span.textContent.length;
+    span.textContent = name;
+    span.dataset.v = String(Math.max(0, i));
+    const next = span.nextSibling;
+    if (next && next.nodeType === Node.TEXT_NODE) {
+      if (diff > 0) {
+        const m = /^[ \u00a0]*/.exec(next.data)[0].length;
+        const cut = Math.min(diff, Math.max(0, m - 1));
+        if (cut) next.data = next.data.slice(cut);
+      } else if (diff < 0 && next.data.length) {
+        const sp = /^[\u00a0]/.test(next.data) || /\u00a0/.test(next.data) ? '\u00a0' : ' ';   // the line's own kind of space
+        next.data = sp.repeat(-diff) + next.data;
+      }
+    }
+    if (quiet) return span;
+    notesChanged();
+    renderPanel();
+    return span;
+  }
+  // Put a chord right after a chord in the notes (Insert from the pop-up, or Insert ▸ Chord
+  // while pointing at one). It takes the spaces after that chord when there are enough,
+  // so the rest of the line stays where it was.
+  function insertAfterOcc(occ, name, i) {
+    let span = occ.span;
+    if (!span || !span.isConnected) {
+      const { node, start, end } = occ.local;
+      if (!node.isConnected || end > node.data.length) { E.toast('That chord has moved: point at it again', true); return null; }
+      const r = document.createRange();
+      r.setStart(node, start); r.setEnd(node, end);
+      span = document.createElement('span');
+      span.className = 'fn-chord';
+      r.surroundContents(span);
+    }
+    const line = span.closest('.fn-chordline') || span.parentElement;
+    const sp = /\u00a0/.test(line ? line.textContent : '') ? '\u00a0' : ' ';
+    const add = document.createElement('span');
+    add.className = 'fn-chord';
+    add.textContent = name;
+    if (i > 0) add.dataset.v = String(i);
+    const next = span.nextSibling;
+    const parent = span.parentNode;
+    if (next && next.nodeType === Node.TEXT_NODE) {
+      const m = /^[ \u00a0]*/.exec(next.data)[0].length;
+      const rest = next.data.length > m;          // more of the line after the spaces
+      parent.insertBefore(document.createTextNode(sp), next);
+      parent.insertBefore(add, next);
+      if (m >= name.length + 2) next.data = next.data.slice(name.length + 1);   // into the gap
+      else if (rest || !m) next.data = (m ? '' : sp) + next.data;             // keep a space before what follows
+    } else {
+      parent.insertBefore(document.createTextNode(sp), next);
+      parent.insertBefore(add, next);
+      if (next) parent.insertBefore(document.createTextNode(sp), next);
+    }
+    notesChanged();
+    renderPanel();
+    E.toast(`${name} inserted after ${occ.name}`);
+    return add;
+  }
+  // Backspace at the start of a chord line stays on that line (it doesn't join it onto the
+  // line above, like [Intro]); holding Backspace down stops at the start of a line too.
+  editor.addEventListener('keydown', (e) => {
+    if (e.key !== 'Backspace' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return;
+    const r = sel.getRangeAt(0);
+    let block = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : r.startContainer;
+    while (block && block.parentElement !== editor) block = block.parentElement;
+    if (!block) return;
+    const before = document.createRange();
+    before.setStart(block, 0);
+    before.setEnd(r.startContainer, r.startOffset);
+    if (before.toString().length) return;                 // not at the start of the line
+    const chordLine = block.classList.contains('fn-chordline') && block.textContent.trim();
+    if (chordLine || e.repeat) e.preventDefault();
+  }, true);
+  // The chord you pointed at last (until you click or type in the notes): Insert ▸ Chord goes after it.
+  let lastHover = null;
+  editor.addEventListener('mousedown', () => { lastHover = null; });
+  editor.addEventListener('keydown', () => { lastHover = null; });
+  // Show the pop-up on a chord you just renamed (it stays until you click elsewhere,
+  // press a key, or move onto it and away), so you can change the others too.
+  function reopenOn(span) {
+    if (!span || !span.isConnected) return;
+    const occ = occurrences().find((o) => o.span === span);
+    if (!occ || !renameOfferFor(occ)) return;
+    const r = document.createRange();
+    r.selectNodeContents(span);
+    clearTimeout(hideTimer);
+    popEdit = null; popover.classList.remove('editing');
+    popOcc = occ; popRect = r.getBoundingClientRect(); lastHover = occ;
+    drawPop();
+    popover.hidden = false;
+    placePop();
+    popSticky = true;
+  }
+  function renameOfferFor(occ) {
+    const keep = popOcc; popOcc = occ;
+    const x = renameOffer();
+    popOcc = keep;
+    return x;
+  }
+  function placePop() {
+    if (!popRect) return;
+    const pw = popover.offsetWidth, ph = popover.offsetHeight;
+    let left = popRect.right + 8;
+    if (left + pw > window.innerWidth - 4) left = Math.max(4, popRect.left - pw - 8);
+    const top = Math.max(4, Math.min(window.innerHeight - ph - 4, popRect.top + popRect.height / 2 - ph / 2));
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
   }
   function showPop(hit) {
+    if (popEdit) return;                       // editing in it: it stays put
     clearTimeout(hideTimer);
     const same = popOcc && !popover.hidden && popOcc.name === hit.occ.name && popOcc.local.node === hit.occ.local.node && popOcc.local.start === hit.occ.local.start;
     popOcc = hit.occ; popRect = hit.rect;
+    lastHover = hit.occ;
     if (!same) drawPop();
     popover.hidden = false;
     const pw = popover.offsetWidth, ph = popover.offsetHeight;
@@ -838,12 +1300,16 @@
   const sameOcc = (a, b) => a && b && a.name === b.name && a.local.node === b.local.node && a.local.start === b.local.start;
   let moveRaf = 0;
   document.addEventListener('mousemove', (e) => {
-    if (popover.contains(e.target)) { clearTimeout(hideTimer); return; }
+    if (popover.contains(e.target) || popEdit) { clearTimeout(hideTimer); return; }
     if (!popsOn) return;
     const { clientX: x, clientY: y } = e;
     cancelAnimationFrame(moveRaf);
     moveRaf = requestAnimationFrame(() => {
       const hit = editor.contains(document.elementFromPoint(x, y)) ? occAt(x, y) : null;
+      if (popSticky && !popover.hidden) {                  // stays until you point at another chord
+        if (!hit || sameOcc(popOcc, hit.occ)) { clearTimeout(hideTimer); return; }
+        popSticky = false;
+      }
       if (hit && !popover.hidden && sameOcc(popOcc, hit.occ)) { showPop(hit); return; }   // already showing it
       if (hit) {
         if (pending && sameOcc(pending.occ, hit.occ)) { pending = hit; return; }        // still waiting on this one
@@ -861,11 +1327,14 @@
     if (!popsOn) { clearTimeout(showTimer); pending = null; hidePop(); }
     if (save) E.store.set({ chordPopups: popsOn }).catch(() => {});
   };
-  if (E.addViewToggle) E.addViewToggle({ label: 'Chord Pop-Ups', icon: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="14" rx="2"/><path d="M7 7h5M7 10h5M7 13h3"/><path d="M15 12l5 5-2.2.4L19 20l-1.4.6-1.2-2.6-1.6 1.5z"/></svg>', order: 5, get: () => popsOn, set: (v) => { setPops(v); E.closeMenus(); }, enabled: () => occurrences().length > 0, offHint: 'No chords yet' });
-  E.store.get('chordPopups').then((r) => setPops(!(r && r.chordPopups === false), false)).catch(() => {});
-  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && !popover.hidden) hidePopSoon(); });
-  window.addEventListener('blur', hidePop);
-  document.addEventListener('keydown', hidePop, true);
+  // (Chord pop-ups are always on: you change chords from them. An older "off" setting is cleared.)
+  E.store.remove('chordPopups').catch(() => {});
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && !popover.hidden && !popEdit && !popSticky) hidePopSoon(); });
+  window.addEventListener('blur', () => { if (!popEdit) hidePop(); });
+  document.addEventListener('keydown', (e) => {
+    if (popEdit) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidePop(); } return; }   // typing its name
+    hidePop();
+  }, true);
   document.addEventListener('mousedown', (e) => { if (!popover.contains(e.target)) hidePop(); }, true);
   editor.closest('.editor-wrap').addEventListener('scroll', hidePop, { passive: true });
 
@@ -1411,6 +1880,8 @@
     TIME_SIGS, getTimeSig: () => timeSig, setTimeSig, timeName,
     TUNINGS, STANDARD, INSTRUMENTS, getCapo: () => capo, setCapo, soundsAs, getInstrument: () => instrument, setInstrument, getTuning: () => tuning.slice(), setTuning, tuningPreset, stringNames, midiName, cleanTuning,
     getLefty: () => lefty, setLefty,
+    // Insert ▸ Chord: after the chord you pointed at (if you haven't clicked or typed since)
+    hoverInsert: () => { const o = lastHover; if (!o || !o.local.node.isConnected) return null; return { name: o.name, fn: (name, i) => insertAfterOcc(o, name, i) }; },
     // The chords in the notes, in order, each with the fingering used (for the video overlay).
     songChords: () => {
       const seen = new Map();

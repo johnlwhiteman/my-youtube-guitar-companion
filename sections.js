@@ -7,7 +7,7 @@
  */
 (() => {
   'use strict';
-  const BRACKET_RE = /^\s*\[[^\]]{1,40}\]\s*$/;
+  const BRACKET_RE = /^\s*\[[^\]]{1,40}\](?:\s.*)?$/;            // [Verse 1] (a comment may follow)
   // Chorus · Verse 2 · Chorus: · (Bridge) · Chorus x2 · Verse II — a label on its own, not a lyric
   const NAMED_RE = /^\s*[[(]?\s*(intro|verse|pre[- ]?chorus|post[- ]?chorus|chorus|bridge|solo|guitar solo|outro|interlude|instrumental|hook|refrain|coda|tag|breakdown|ending|middle 8|riff)(\s*\d+|\s+[ivx]+)?\s*[\])]?\s*:?\s*(\(?\s*[x×]\s*\d+\s*\)?|\(?\s*\d+\s*[x×]\s*\)?)?\s*$/i;
   const text = (b) => (b.textContent || '').replace(/ /g, ' ');

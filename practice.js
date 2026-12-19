@@ -32,9 +32,9 @@
   const overlay = h('div', 'cl-overlay pr-overlay');
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="cl-win pr-win" role="dialog" aria-modal="true" aria-label="Strumming">
+    <div class="cl-win pr-win" role="dialog" aria-modal="true" aria-label="Strumming Timing">
       <div class="cl-head">
-        <span class="cl-title">${ICON}Practice · Strumming</span>
+        <span class="cl-title">${ICON}Practice · Timing Check</span>
         <button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="pr-body">
@@ -117,7 +117,7 @@
   };
   function patternOptions() {
     const groups = [];
-    if (extra) groups.push({ group: 'From The Strums Editor', items: [['editor:', extra.name || 'This pattern']] });
+    if (extra) groups.push({ group: 'From Strums', items: [['editor:', extra.name || 'This pattern']] });
     if (saved.length) groups.push({ group: 'This Song', items: saved.map((p) => [`saved:${p.id}`, p.name]) });
     const byTime = {};
     S.PRESETS.forEach((p, i) => { const t = (S.TIMES.find(([b]) => b === p.beats) || [0, `${p.beats}`])[1]; (byTime[t] = byTime[t] || []).push([`preset:${i}`, p.name]); });
@@ -391,12 +391,8 @@
   let stats = { hit: 0, close: 0, miss: 0, extra: 0, offs: [] };
   let loopStats = null;
   // Check My Timing: the microphone inputs first (the one in use marked), then it listens
-  function chooseMic() {
-    const MT = window.FretMicTuner, box = $o('.pr-micpick');
-    if (!MT || !MT.pick) { micOn().then(renderControls); return; }
-    const go = async () => { if (await micOn()) { renderControls(); renderTiming(); } };
-    MT.pick(box, { visible: () => !overlay.hidden, onUse: go, doneLabel: 'Use This One', onDone: () => { MT.closePicker(box); go(); } });
-  }
+  // (the microphone is chosen in Settings; meanwhile it listens to the default one)
+  function chooseMic() { micOn().then((ok) => { if (ok) { renderControls(); renderTiming(); } }); }
   async function micOn() {
     if (listening) return true;
     let stream;
@@ -406,8 +402,7 @@
       const dev = MTd && MTd.deviceId ? await MTd.deviceId() : '';
       stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev ? { ideal: dev } : undefined, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
-      timingMsg('Couldn’t open the microphone: choose one in the list (it shows how to allow it, if it’s blocked).', true);
-      chooseMic();
+      timingMsg('Couldn’t open the microphone: choose or allow it in File ▸ Settings (Microphone).', true);
       return false;
     }
     const ac = sound.ctx();

@@ -13,9 +13,10 @@
       <button class="text-btn menubar" id="fileBtn" data-menu="fileMenu">File</button>
       <button class="text-btn menubar" id="editBtn" data-menu="editMenu">Edit</button>
       <button class="text-btn menubar" id="viewBtn" data-menu="viewMenu">View</button>
+      <button class="text-btn menubar" id="libraryBtn" data-menu="libraryMenu">Library</button>
       <button class="text-btn menubar" id="toolsBtn" data-menu="toolsMenu">Tools</button>
       <button class="text-btn menubar" id="practiceBtn" data-menu="practiceMenu">Practice</button>
-      <button class="text-btn menubar" id="notesBtn">Notebook</button>
+      <button class="text-btn menubar" id="notesBtn" data-menu="notebookMenu">Notebook</button>
       <button class="text-btn menubar" id="helpMenuBtn" data-menu="helpMenu">Help</button>
     </div>
     <div class="topbar-right">
@@ -89,8 +90,21 @@
       <span class="lp-tools">
         <button class="lp-tool" id="lpSave" title="Save" disabled><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg></button>
         <button class="lp-tool" id="lpDelete" title="Delete" disabled><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
-        <button class="lp-tool" id="lpNew" title="New Loop" disabled><svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M18.5 2.5v4h-4"/><path d="M12 8.5v7M8.5 12h7"/></svg></button>
+        <button class="lp-tool" id="lpNew" title="New Loop: start over (clears Set A and Set B; your saved loops stay)"><svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M18.5 2.5v4h-4"/><path d="M12 8.5v7M8.5 12h7"/></svg></button>
       </span>
+    </div>
+
+    <!-- 2b. Scrub: drag to move through the video; drag the A / B flags to move the loop's ends -->
+    <div class="lp-row lp-scrubrow">
+      <div class="lp-scrub" id="lpScrub" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0">
+        <div class="lp-scrub-labels" id="lpScrubLabels"></div>
+        <div class="lp-scrub-track"><div class="lp-scrub-fill" id="lpScrubFill"></div><div class="lp-scrub-segs" id="lpScrubSegs"></div><div class="lp-scrub-ab" id="lpScrubAB" hidden></div></div>
+        <div class="lp-scrub-flag a" id="lpScrubA" data-pt="a" hidden>A</div>
+        <div class="lp-scrub-flag b" id="lpScrubB" data-pt="b" hidden>B</div>
+        <div class="lp-scrub-thumb" id="lpScrubThumb"></div>
+        <div class="lp-scrub-tip" id="lpScrubTip" hidden></div>
+      </div>
+      <span class="lp-scrub-dur" id="lpScrubDur">–:––</span>
     </div>
 
     <!-- 3. To A · Play/Pause · To B, Speed, Delay -->
@@ -205,22 +219,23 @@
       <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
     </button>
     </div>
+    <div class="mt-note">Click the cat to start/stop.</div>
   </section>
 
 
   <!-- ===== Chord settings: Instrument · Tuning · Capo · Time, and the editors ===== -->
   <div class="chordbar" id="chordBar" aria-label="Chord Settings">
     <span class="cb-controls" id="chordControls"></span>
-    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chords Editor">
+    <button class="icon-btn cb-editor" id="chordEditorBtn" title="Chords">
       <svg viewBox="0 0 24 24" class="edicon"><path d="M3 3h11M3 3v13M6.7 3v13M10.3 3v13M14 3v7M3 7.5h11M3 12h7" class="ln"/><circle cx="6.7" cy="9.7" r="2.1" class="dot root"/><circle cx="10.3" cy="5.2" r="2.1" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
     </button>
-    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scales Editor">
+    <button class="icon-btn cb-editor" id="scaleEditorBtn" title="Scales">
       <svg viewBox="0 0 24 24" class="edicon"><path d="M1.5 3.5h17M1.5 9h17M1.5 14.5h10M7 2v14M13 2v9" class="ln"/><circle cx="4" cy="14.5" r="1.9" class="dot root"/><circle cx="4" cy="9" r="1.9" class="dot"/><circle cx="10" cy="9" r="1.9" class="dot"/><circle cx="10" cy="3.5" r="1.9" class="dot"/><circle cx="16" cy="3.5" r="1.9" class="dot"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
     </button>
-    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tabs Editor">
+    <button class="icon-btn cb-editor" id="tabEditorBtn" title="Tabs">
       <svg viewBox="0 0 24 24" class="edicon"><path d="M2 4.5h15M2 10h15M2 15.5h9" class="ln"/><text x="6.5" y="7.2" text-anchor="middle" class="dg">3</text><text x="12.5" y="12.7" text-anchor="middle" class="dg">5</text><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
     </button>
-    <button class="icon-btn cb-editor" id="strumEditorBtn" title="Strums Editor">
+    <button class="icon-btn cb-editor" id="strumEditorBtn" title="Strums">
       <svg viewBox="0 0 24 24" class="edicon"><path d="M5 3v11M2.5 11.5L5 14l2.5-2.5" class="ln"/><path d="M12 14V3M9.5 5.5L12 3l2.5 2.5" class="ln"/><path d="M17 4l4 4M21 4l-4 4" class="ln"/><path d="M12.6 21.4l.7-3.4 6.4-6.4 2.7 2.7-6.4 6.4z" class="pen"/></svg>
     </button>
   </div>
@@ -317,6 +332,8 @@
   <div class="menu bar-menu" id="viewMenu" role="menu"></div>
   <div class="menu bar-menu" id="toolsMenu" role="menu"></div>
   <div class="menu bar-menu" id="practiceMenu" role="menu"></div>
+  <div class="menu bar-menu" id="libraryMenu" role="menu"></div>
+  <div class="menu bar-menu" id="notebookMenu" role="menu"></div>
   <div class="menu bar-menu" id="themeMenu" role="menu"></div>
   <div class="menu bar-menu" id="helpMenu" role="menu"></div>
   <div class="menu" id="loopMenu" role="menu"></div>
@@ -335,7 +352,6 @@
   <!-- About dialog -->
   <div class="modal-backdrop" id="aboutModal" hidden>
     <div class="modal" role="dialog" aria-labelledby="aboutName">
-      <img src="icons/icon128.png" alt="" width="56" height="56">
       <img class="about-icon" src="icons/icon128.png" alt="" width="80" height="80">
       <h2 id="aboutName">My YouTube Guitar Companion</h2>
       <div class="about-version" id="aboutVersion"></div>
@@ -373,12 +389,19 @@
   <script src="mictuner.js"></script>
   <script src="panels.js"></script>
   <script src="songinfo.js"></script>
+  <script src="strumsound.js"></script>
   <script src="strums.js"></script>
+  <script src="licks.js"></script>
+  <script src="picking.js"></script>
+  <script src="scalelib.js"></script>
+  <script src="chordpractice.js"></script>
   <script src="introoutro.js"></script>
   <script src="practice.js"></script>
   <script src="finders.js"></script>
   <script src="eartrain.js"></script>
   <script src="scalepractice.js"></script>
+  <script src="practicestats.js"></script>
+  <script src="practicenav.js"></script>
   <script src="settings.js"></script>
   <script src="details.js"></script>
   <script src="editmenu.js"></script>

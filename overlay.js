@@ -75,18 +75,10 @@
     if (save) E.store.set({ chordOverlay: on }).catch(() => {});
     send(true);
   }
-  E.addViewToggle({
-    label: 'Chords On The Video',
-    order: 200,
-    icon: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="14" rx="2"/><path d="M8.5 21h7"/><path d="M6 8h6M6 8v6.5M8 8v6.5M10 8v6.5M12 8v6.5M6 10.8h6" stroke-width="1.3"/><path d="M15 8.5h3.5M15 11h3.5M15 13.5h2.2" stroke-width="1.5"/></svg>',
-    get: () => on,
-    enabled: () => C.songChords().length > 0,   // greyed out until the notes have chords
-    offHint: 'No chords yet',
-    set: (v) => {
-      setOn(v);
-      if (on && !C.songChords().length) E.toast('No chords in your notes yet: type a chord line (like  G   D   Em   C) and they’ll show on the video.');
-    },
-  });
+  // (View ▸ Chords On The Video was taken out: the panel is closed and stays closed.)
+  E.store.remove('chordOverlay').catch(() => {});
+  setTimeout(() => send(true), 1500);
+
 
   // Closed with × on the video: switch the button off too.
   if (E.DOCKED) {
@@ -108,6 +100,6 @@
   E.onVideo(() => setTimeout(() => send(true), 300));
   setInterval(() => { if (on) send(false); }, 3000);
 
-  E.store.get('chordOverlay').then((r) => { if (r && r.chordOverlay) setOn(true, false); }).catch(() => {});
+  // (it never comes on by itself any more)
   window.FretOverlay = { setOn, isOn: () => on };
 })();

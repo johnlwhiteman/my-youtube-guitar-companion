@@ -23,10 +23,11 @@
   if (!E || !E.hasChrome || !chrome.downloads) return;
 
   const APP = 'My YouTube Guitar Companion';
-  const FOLDER = APP;                                  // inside Downloads
-  const BASE = `${APP} autosave`;
-  const NAME_RE = /My YouTube Guitar Companion autosave (\d{4}-\d{2}-\d{2})( \d{4})?\.json$/;
-  const EXPORT_RE = /(my-youtube-guitar-companion|My YouTube Guitar Companion)( \(\d+\))?\.json$/i;   // File ▸ Save (and the old Export)
+  const FOLDER = 'My-YouTube-Guitar-Companion';       // inside Downloads (no spaces: dashes between words)
+  const BASE = `${FOLDER}-autosave`;
+  // new names use dashes; older backups (with spaces) are still found
+  const NAME_RE = /My[ -]YouTube[ -]Guitar[ -]Companion[ -]autosave[ -](\d{4}-\d{2}-\d{2})(?:[ -](\d{4}))?\.json$/;
+  const EXPORT_RE = /my[ -]youtube[ -]guitar[ -]companion( \(\d+\))?\.json$/i;   // File ▸ Save (and the old Export)
   const KEEP_DAYS = 7;
   const WAIT = 90e3;                                   // after the first change
   const MIN_GAP = 10 * 60e3;                           // between backups
@@ -48,7 +49,7 @@
   /** The backups still on disk, newest first (one entry per file): auto backups and files saved with File ▸ Save. */
   async function list() {
     let items = [];
-    try { items = await chrome.downloads.search({ filenameRegex: '(My YouTube Guitar Companion|my-youtube-guitar-companion).*\\.json$', exists: true, state: 'complete', orderBy: ['-endTime'] }); } catch (_) {}
+    try { items = await chrome.downloads.search({ filenameRegex: '(?i)my[ -]youtube[ -]guitar[ -]companion.*\\.json$', exists: true, state: 'complete', orderBy: ['-endTime'] }); } catch (_) {}
     const seen = new Set();
     backups = items.filter((d) => (isAuto(d) || EXPORT_RE.test(fileOf(d))) && !seen.has(d.filename) && seen.add(d.filename));
     return backups;
@@ -82,7 +83,7 @@
     const existing = autos().find((d) => d.filename.replace(/\\/g, '/').endsWith(`${BASE} ${today}.json`));
     const smaller = existing && existing.fileSize > 20000 && json.length < existing.fileSize * 0.6;
     const t = new Date();
-    const name = `${FOLDER}/${BASE} ${today}${smaller ? ` ${pad(t.getHours())}${pad(t.getMinutes())}` : ''}.json`;
+    const name = `${FOLDER}/${BASE}-${today}${smaller ? `-${pad(t.getHours())}${pad(t.getMinutes())}` : ''}.json`;
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     busyQuiet = true;
     const quiet = await hideBubble(true);
@@ -182,6 +183,8 @@
     try { data = JSON.parse(got.text); } catch (_) { E.toast(`“${got.name}” isn't a valid backup file.`, true); return false; }
     if (!E.isBackup(data)) { E.toast(`“${got.name}” isn't a ${APP} backup.`, true); return false; }
     const nv = await E.restoreData(data);
+    // Save now writes back to this file (it's in Downloads)
+    if (!(await setTarget(d.filename).catch(() => false))) await E.store.set({ saveTarget: { kind: 'none' } }).catch(() => {});
     if (!direct) E.toast(`Recovered ${nv} song${nv === 1 ? '' : 's'} from ${got.name}`);   // (loaded by itself on start-up: quietly)
     return true;
   }
@@ -241,16 +244,8 @@
     ov.querySelector('.rb-win').focus();
   }
 
-  // File menu: Recover… (when there's a backup), after Export.
-  const prev = E.builders.fileMenu;
-  E.builders.fileMenu = (menu) => {
-    prev(menu);
-    const exp = [...menu.children].find((el) => /^Export/.test(el.textContent.trim()));
-    const items = [];
-    if (backups.length) items.push(E.item({ html: `${ICON.recover}<span>Recover…</span>`, onPick: () => openRecover() }));
-    if (exp) exp.after(...items); else menu.prepend(...items);
-    list().catch(() => {});                          // fresh for next time
-  };
+  // (File ▸ Recover… was taken out of the File menu; the backups still load by themselves
+  // on start-up when the companion has no songs, and the Recover window opens then if needed.)
 
   // Starting up with no songs here (a new install, or Chrome's data was cleared) but a backup
   // on disk: load the newest one, so you carry on where you left off. If it can't be read
@@ -266,5 +261,78 @@
     } else schedule();                               // catch up on changes made before this opened
   })().catch(() => {});
 
-  window.FretAutoBackup = { run, list, recover, open: openRecover, songCount };
+  // ---------------------------------------------------------------------------
+  // Save writes back to the file your songs came from, when that file is in Downloads
+  // (an auto backup loaded at start-up or with Recover, or a file you opened from
+  // Downloads): it's overwritten in place, with no prompt and no explorer.
+  // ---------------------------------------------------------------------------
+  const norm = (f) => f.replace(/\\/g, '/');
+  const lc = (f) => (/^[A-Za-z]:\//.test(f) ? f.toLowerCase() : f);     // Windows paths ignore case
+  /** The Downloads folder's path, worked out from where the auto backups are. */
+  async function downloadsRoot() {
+    if (!backups.length) await list();
+    for (const d of backups) {
+      const f = norm(d.filename);
+      const m = /\/My[ -]YouTube[ -]Guitar[ -]Companion\/[^/]+$/.exec(f);
+      if (m && isAuto(d)) return f.slice(0, m.index + 1);
+    }
+    return null;
+  }
+  async function relInDownloads(abs) {
+    const root = await downloadsRoot();
+    const f = norm(abs);
+    if (!root || !lc(f).startsWith(lc(root))) return null;
+    return f.slice(root.length);
+  }
+  async function setTarget(abs) {
+    const rel = abs ? await relInDownloads(abs) : null;
+    if (!rel) return false;
+    await E.store.set({ saveTarget: { kind: 'downloads', abs: norm(abs), rel, name: rel.split('/').pop() } });
+    return true;
+  }
+  /** A file you opened: if it's one in Downloads, Save writes back to it there. */
+  async function adoptOpened(name, bytes, modified) {
+    const reEsc = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let items = [];
+    try { items = await chrome.downloads.search({ filenameRegex: `[\\\\/]${reEsc}$`, exists: true, state: 'complete', orderBy: ['-endTime'] }); } catch (_) {}
+    for (const d of items) {
+      if (norm(d.filename).split('/').pop() !== name) continue;
+      const sameSize = bytes && (d.fileSize === bytes || d.totalBytes === bytes);
+      const sameTime = modified && d.endTime && Math.abs(new Date(d.endTime).getTime() - modified) < 5000;
+      if ((sameSize || sameTime) && await setTarget(d.filename)) return true;
+    }
+    return false;
+  }
+  /** Save to that file: { ok, name }, { error }, or null when there's no such file. */
+  async function saveToTarget(json) {
+    const r = (await E.store.get('saveTarget').catch(() => null)) || {};
+    const t = r.saveTarget;
+    if (!t || t.kind !== 'downloads' || !t.rel) return null;
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    busyQuiet = true;
+    const quiet = await hideBubble(true);
+    let id;
+    try {
+      id = await chrome.downloads.download({ url, filename: t.rel, saveAs: false, conflictAction: 'overwrite' });
+      await finished(id);
+      const [d] = await chrome.downloads.search({ id });
+      if (!d || d.state !== 'complete') return { error: `Couldn't write ${t.name}.` };
+      if (lc(norm(d.filename)) !== lc(t.abs)) {                // written somewhere else: don't keep that copy
+        try { await chrome.downloads.removeFile(id); } catch (_) {}
+        try { await chrome.downloads.erase({ id }); } catch (_) {}
+        return { error: `Couldn't write over ${t.name}.` };
+      }
+      const same = await chrome.downloads.search({ filename: d.filename });
+      for (const x of same) if (x.id !== id) await chrome.downloads.erase({ id: x.id }).catch(() => {});
+      return { ok: true, name: t.name };
+    } catch (e) {
+      return { error: e.message };
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      busyQuiet = false;
+      if (quiet) setTimeout(() => { if (!busyQuiet) hideBubble(false); }, 6000);
+    }
+  }
+
+  window.FretAutoBackup = { run, list, recover, open: openRecover, songCount, setTarget, adoptOpened, saveToTarget };
 })();

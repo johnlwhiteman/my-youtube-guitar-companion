@@ -155,7 +155,8 @@
     return zip(files);
   }
 
-  const safeName = (s) => (String(s || 'Notes').replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Notes');
+  // no spaces: words joined by dashes (My-Song-Title.docx)
+  const safeName = (s) => (String(s || 'Notes').replace(/[\\/:*?"<>|#&'%]+/g, ' ').trim().replace(/[\s-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'Notes');
   /** Save the notes (or another element's paragraphs, e.g. the Notebook) as a Word document. */
   async function save(root = editor, title = null) {
     if (!(root instanceof Element)) root = editor;

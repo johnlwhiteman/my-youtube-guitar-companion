@@ -34,8 +34,8 @@
   const ICON = '<svg viewBox="0 0 24 24"><path d="M3 20h4v-4h4v-4h4V8h4V4h2"/><circle cx="5" cy="18" r="1.3" class="fill"/><circle cx="13" cy="10" r="1.3" class="fill"/></svg>';
   const ov = h('div', 'cl-overlay fd-overlay sp-overlay');
   ov.hidden = true;
-  ov.innerHTML = `<div class="cl-win fd-win sp-win" role="dialog" aria-modal="true" aria-label="Scales Practice">
-    <div class="cl-head"><span class="cl-title">${ICON}Practice · Scales</span><button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  ov.innerHTML = `<div class="cl-win fd-win sp-win" role="dialog" aria-modal="true" aria-label="Scale Check">
+    <div class="cl-head"><span class="cl-title">${ICON}Practice · Scale Check</span><button class="icon-btn cl-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="fd-body">
       <div class="fd-row sp-setup"></div>
       <div class="fd-row sp-strings"></div>
@@ -48,7 +48,7 @@
       <div class="fd-row sp-controls">
         <button class="tn-btn primary sp-go" type="button"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Start</span></button>
         <button class="tn-btn sp-hear" type="button" title="Hear the note it wants (Up, Down, Random)">▶ <span>Hear It</span></button>
-        <button class="tn-btn sp-mic" type="button" title="Which microphone it listens to">Microphone…</button>
+        <button class="nf-setmic sp-setmic" type="button" title="Open Settings to choose the microphone" hidden>Choose your microphone in Settings</button>
         <label class="tn-opt" title="A short buzz when a note doesn't fit"><input type="checkbox" class="sp-buzz"><span>Buzz When Wrong</span></label>
         <label class="tn-opt" title="Show or hide the fretboard"><input type="checkbox" class="sp-showboard"><span>Show Fretboard</span></label>
         <span class="sp-level"><i></i></span>
@@ -270,13 +270,12 @@
     if (L) return stop();
     const s0 = sound(); if (s0) s0.start();         // wake the sound now (a click), so the buzz can play later
     if (!pitches().length) { renderProgress(); return; }
-    if (MT() && MT().chosen && !MT().chosen()) { chooseMic(true); return; }
     let stream;
     try {
       const id = MT() && MT().deviceId ? await MT().deviceId() : '';
       const opts = (d) => ({ audio: { deviceId: d ? { exact: d } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       try { stream = await navigator.mediaDevices.getUserMedia(opts(id)); } catch (e) { if (e && e.name === 'OverconstrainedError') stream = await navigator.mediaDevices.getUserMedia(opts('')); else throw e; }
-    } catch (_) { chooseMic(true); say('–', 'Couldn’t open the microphone: choose one below (it shows how to allow it, if it’s blocked).', 'bad'); return; }
+    } catch (e) { syncMic(true); say('–', e && e.name === 'NotAllowedError' ? 'Chrome isn’t allowed to use the microphone: allow it in Settings (Microphone).' : 'Couldn’t open the microphone: check it in Settings.', 'bad'); return; }
     const ctx = new AudioContext();
     const an = ctx.createAnalyser(); an.fftSize = 8192;
     ctx.createMediaStreamSource(stream).connect(an);
@@ -318,7 +317,9 @@
     MT().pick($('.sp-micpick'), { visible: () => !ov.hidden, onUse: () => { if (thenStart || !L) start(); }, doneLabel: 'Use This One', onDone: () => { MT().closePicker($('.sp-micpick')); if (thenStart) start(); } });
   }
   $('.sp-go').addEventListener('click', start);
-  $('.sp-mic').addEventListener('click', () => { if ($('.sp-micpick').hidden) chooseMic(false); else MT().closePicker($('.sp-micpick')); });
+  // The microphone is chosen in Settings: until it is, a link there (it listens to the default one meanwhile)
+  const syncMic = (missing) => { $('.sp-setmic').hidden = !(missing || (MT() && MT().chosen && !MT().chosen())); };
+  $('.sp-setmic').addEventListener('click', () => { if (window.FretSettings) window.FretSettings.open(); });
   $('.sp-hear').addEventListener('click', () => {
     const s = sound(); if (!s) return;
     const t0 = s.start() + 0.03;
@@ -344,7 +345,7 @@
     $('.sp-showboard').checked = prefs.board !== false;
     resetRun(); render(); renderScore();
     say('–', 'Press <b>Start</b>, then play.');
-    if (MT() && MT().pick) chooseMic(false);        // every input, with a level bar, at the start
+    syncMic(false);
   }
   function close() { stop(); if (MT()) MT().closePicker($('.sp-micpick')); ov.hidden = true; }
   $('.cl-close').addEventListener('click', close);
