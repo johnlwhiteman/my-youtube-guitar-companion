@@ -253,6 +253,33 @@
       src.connect(g); g.connect(master); src.start(t); src.stop(t + len + 0.5);
       ringing.push(g);
     },
+    /** A held note of another kind: 'organ' (a pipe organ's stops) or 'tone' (a pure tone). */
+    voice: (m, t, level = 0.5, len = 1.2, kind = 'tone') => {
+      audio();
+      lastSound = Date.now();
+      const f = 440 * Math.pow(2, (m - 69) / 12);
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      if (kind === 'organ') {
+        // built on the octave below: 16', 8', 4', 2 2/3', 2', 1 1/3', 1' (harmonics 1 2 4 6 8 12 16 of f/2)
+        const amp = new Float32Array(17);
+        [[1, 0.45], [2, 1], [4, 0.7], [6, 0.38], [8, 0.34], [12, 0.18], [16, 0.14]].forEach(([k, a]) => { amp[k] = a; });
+        o.setPeriodicWave(ctx.createPeriodicWave(amp, new Float32Array(17)));
+        o.frequency.value = f / 2;
+        const vib = ctx.createOscillator(); vib.frequency.value = 5.6;
+        const vd = ctx.createGain(); vd.gain.value = f * 0.0025;
+        vib.connect(vd); vd.connect(o.frequency); vib.start(t); vib.stop(t + len + 0.6);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(level * 0.42, t + 0.03);
+        g.gain.setValueAtTime(level * 0.42, t + len); g.gain.setTargetAtTime(0, t + len, 0.07);
+      } else {
+        o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array([0, 1, 0.12, 0.04]), new Float32Array(4)));
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(level * 0.55, t + 0.04);
+        g.gain.setValueAtTime(level * 0.55, t + len); g.gain.setTargetAtTime(0, t + len, 0.08);
+      }
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.6);
+      ringing.push(g);
+    },
     stop: () => { if (ctx) damp(ctx.currentTime, 0.02); },
     /** Choke what's ringing at time t (a short, chopped strum). */
     mute: (t) => { if (ctx) damp(t, 0.015); },
@@ -271,5 +298,40 @@
   };
 
   window.addEventListener('mygc:tuning-changed', () => bufs.clear());
-  window.FretStrums = Object.assign(window.FretStrums || {}, { sound, synth });
+
+  // One volume for every player (Licks, Fingerpicking, Strumming, Strums, Tabs, Ear Training, Circle
+  // of Fifths), remembered; each player's Volume slider moves all of them.
+  const VOL_ICON = (v) => `<svg viewBox="0 0 24 24"><path class="fill" d="M4 9h4l5-4v14l-5-4H4z"/>${v > 0 ? '<path d="M16 9.5a3.5 3.5 0 0 1 0 5"/>' : '<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}${v > 0.5 ? '<path d="M18.5 7a7 7 0 0 1 0 10"/>' : ''}</svg>`;
+  E.store.get('playVolume').then((r) => { const v = r && r.playVolume; if (typeof v === 'number' && v >= 0 && v <= 1) { sound.setVolume(v); window.dispatchEvent(new CustomEvent('mygc:volume', { detail: v })); } }).catch(() => {});
+  function volumeControl() {
+    const w = document.createElement('label');
+    w.className = 'vol-ctl';
+    w.title = 'Volume';
+    const ic = document.createElement('span'); ic.className = 'vol-ic';
+    const r = document.createElement('input');
+    r.type = 'range'; r.min = '0'; r.max = '100'; r.step = '1';
+    r.setAttribute('aria-label', 'Volume');
+    const show = (v) => { r.value = String(Math.round(v * 100)); ic.innerHTML = VOL_ICON(v); r.style.setProperty('--v', `${Math.round(v * 100)}%`); w.title = `Volume ${Math.round(v * 100)}%`; };
+    show(volume);
+    r.addEventListener('input', () => {
+      const v = +r.value / 100;
+      sound.setVolume(v);
+      window.dispatchEvent(new CustomEvent('mygc:volume', { detail: v }));
+      clearTimeout(volumeControl.t);
+      volumeControl.t = setTimeout(() => E.store.set({ playVolume: v }).catch(() => {}), 300);
+    });
+    ic.addEventListener('click', (e) => {          // click the speaker: mute / back
+      e.preventDefault();
+      const v = volume > 0 ? 0 : (volumeControl.last || 0.8);
+      if (volume > 0) volumeControl.last = volume;
+      sound.setVolume(v);
+      window.dispatchEvent(new CustomEvent('mygc:volume', { detail: v }));
+      E.store.set({ playVolume: v }).catch(() => {});
+    });
+    const onV = (e) => { if (!w.isConnected) { if (w.dataset.on) window.removeEventListener('mygc:volume', onV); return; } w.dataset.on = '1'; show(e.detail); };
+    window.addEventListener('mygc:volume', onV);
+    w.append(ic, r);
+    return w;
+  }
+  window.FretStrums = Object.assign(window.FretStrums || {}, { sound, synth, volumeControl });
 })();

@@ -124,10 +124,18 @@
   }
   // A steady tone: the note plus a few soft overtones (easier to hear on small
   // speakers, especially the bass's low notes).
-  let wave = null;
+  let wave = null, reed = null;
   function toneWave() {
     if (!wave) wave = ctx.createPeriodicWave(new Float32Array([0, 1, 0.45, 0.22, 0.12, 0.06, 0.03]), new Float32Array(7));
     return wave;
+  }
+  // A pitch pipe: a free reed, like a harmonica's: bright and buzzy, lots of overtones
+  function reedWave() {
+    if (!reed) {
+      const amps = [0, 1, 0.82, 0.62, 0.55, 0.4, 0.33, 0.24, 0.2, 0.15, 0.12, 0.09, 0.07, 0.05, 0.04];
+      reed = ctx.createPeriodicWave(new Float32Array(amps), new Float32Array(amps.length));
+    }
+    return reed;
   }
 
   // What's sounding now, so it can be stopped (with a short fade, no click).
@@ -165,12 +173,26 @@
     audio();
     const t = ctx.currentTime + 0.01;
     const src = ctx.createOscillator();
-    src.setPeriodicWave(toneWave());
+    const pipe = prefs.sound === 'pipe';
+    src.setPeriodicWave(pipe ? reedWave() : toneWave());
     src.frequency.value = freqOf(m);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(level, t + 0.05);
-    src.connect(gain); gain.connect(master);
+    if (pipe) {
+      // blown: a soft start that swells, a little waver, the top softened
+      gain.gain.linearRampToValueAtTime(level * 0.45, t + 0.06);
+      gain.gain.linearRampToValueAtTime(level * 0.5, t + 0.35);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4200, freqOf(m) * 9); lp.Q.value = 0.7;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 5.2;
+      const depth = ctx.createGain(); depth.gain.value = level * 0.035;
+      lfo.connect(depth); depth.connect(gain.gain);
+      lfo.start(t); src.addEventListener('ended', () => { try { lfo.stop(); } catch (_) {} });
+      src.connect(lp); lp.connect(gain);
+    } else {
+      gain.gain.linearRampToValueAtTime(level, t + 0.05);
+      src.connect(gain);
+    }
+    gain.connect(master);
     src.start(t);
     voices.push({ src, gain });
   }
@@ -188,12 +210,12 @@
     </span>`;
   const section = h('section', 'metro tuner collapsed');
   section.id = 'tuner';
-  section.setAttribute('aria-label', 'Tuner');
+  section.setAttribute('aria-label', 'Pitch Pipe');
   section.innerHTML = `
     <div class="mt-head">
-      <button class="lp-collapse" id="tnCollapse" title="Show/Hide Tuner Controls" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <span class="lp-title mt-title" id="tnTitle">Tuner</span>
-      <button class="lp-mini-switch lp-loop-toggle mt-switch" id="tnOn" role="switch" aria-checked="false" title="Tuner On/Off (plays the string you picked last)">
+      <button class="lp-collapse" id="tnCollapse" title="Show/Hide Pitch Pipe Controls" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="lp-title mt-title" id="tnTitle">Pitch Pipe</span>
+      <button class="lp-mini-switch lp-loop-toggle mt-switch" id="tnOn" role="switch" aria-checked="false" title="Pitch Pipe On/Off (plays the string you picked last)">
         <span class="lp-switch" aria-hidden="true"></span><span id="tnOnLabel">Off</span>
       </button>
       <span class="tn-now" aria-live="polite"></span>
@@ -206,6 +228,7 @@
         <div class="tn-seg" role="radiogroup" aria-label="Sound">
           <button data-sound="string" role="radio" title="Sounds like the string, plucked (T)">String</button>
           <button data-sound="tone" role="radio" title="A steady note that keeps going until you stop it (T)">Tone</button>
+          <button data-sound="pipe" role="radio" title="Like a pitch pipe (a blown reed, like a harmonica): a steady note until you stop it (T)">Pitch Pipe</button>
         </div>
         <button class="tn-btn tn-ic tn-repeat" aria-pressed="false" title="Repeat: pluck the string again every few seconds until you stop it (R)"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></button>
         <span class="tn-div" aria-hidden="true"></span>
@@ -237,7 +260,7 @@
   // The notes the strings sound, with the capo on (lowest string first).
   const notes = () => C.getTuning().map((m) => m + C.getCapo());
   const stringNo = (i, n) => n - i;   // string 1 is the highest
-  const isTone = () => prefs.sound === 'tone';
+  const isTone = () => prefs.sound === 'tone' || prefs.sound === 'pipe';   // the held sounds
 
   let current = -1;        // string sounding now (lowest = 0), or -1
   let looping = false;     // Loop strings is running
@@ -482,7 +505,7 @@
     }
     else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $o('#tnOn').click(); }
     else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); if (!isTone()) $o('.tn-repeat').click(); }
-    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); section.querySelector(`[data-sound="${isTone() ? 'string' : 'tone'}"]`).click(); }
+    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); section.querySelector(`[data-sound="${{ string: 'tone', tone: 'pipe', pipe: 'string' }[prefs.sound] || 'string'}"]`).click(); }
     else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); $o('.tn-loopbtn').click(); }
   });
   // Clicking in the Tuner (not on a field) puts the keys there.
@@ -511,7 +534,7 @@
   E.store.get('tunerPrefs').then((r) => {
     const p = r && r.tunerPrefs;
     if (!p || typeof p !== 'object') return;
-    if (p.sound === 'tone' || p.sound === 'string') prefs.sound = p.sound;
+    if (['tone', 'string', 'pipe'].includes(p.sound)) prefs.sound = p.sound;
     if (Number.isFinite(p.volume)) prefs.volume = Math.max(0, Math.min(1, p.volume));
     prefs.repeat = p.repeat === true;
     for (const k of Object.keys(LIMITS)) {

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon32.png">
   <title>My YouTube Guitar Companion</title>
   <link rel="stylesheet" href="editor.css">
 </head>
@@ -13,10 +14,9 @@
       <button class="text-btn menubar" id="fileBtn" data-menu="fileMenu">File</button>
       <button class="text-btn menubar" id="editBtn" data-menu="editMenu">Edit</button>
       <button class="text-btn menubar" id="viewBtn" data-menu="viewMenu">View</button>
-      <button class="text-btn menubar" id="libraryBtn" data-menu="libraryMenu">Library</button>
-      <button class="text-btn menubar" id="toolsBtn" data-menu="toolsMenu">Tools</button>
+      <button class="text-btn menubar" id="libraryBtn" data-menu="libraryMenu">Editors</button>
       <button class="text-btn menubar" id="practiceBtn" data-menu="practiceMenu">Practice</button>
-      <button class="text-btn menubar" id="notesBtn" data-menu="notebookMenu">Notebook</button>
+      <button class="text-btn menubar" id="toolsBtn" data-menu="toolsMenu">Tools</button>
       <button class="text-btn menubar" id="helpMenuBtn" data-menu="helpMenu">Help</button>
     </div>
     <div class="topbar-right">
@@ -35,7 +35,7 @@
     </div>
   </header>
 
-  <!-- ===== Loops (toggled from the top row) ===== -->
+  <!-- ===== Looper (toggled from the top row) ===== -->
   <!-- ===== Videos (always shown) ===== -->
   <section class="videos" id="videos" aria-label="Videos">
     <span class="lp-title">Videos</span>
@@ -48,11 +48,11 @@
     <button class="lp-play lp-save" id="vdSave" title="Save" disabled>Save</button>
   </section>
 
-  <section class="loops collapsed" id="loops" aria-label="Loops">
+  <section class="loops collapsed" id="loops" aria-label="Looper">
     <!-- Title + live time -->
     <div class="lp-head">
       <button class="lp-collapse" id="lpCollapse" title="Show/Hide Loop Controls" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <span class="lp-title">Loops</span>
+      <span class="lp-title">Looper</span>
       <button class="lp-mini-switch lp-loop-toggle" id="lpOn" role="switch" aria-checked="true" title="Loop On/Off">
         <span class="lp-switch" aria-hidden="true"></span><span id="lpOnLabel">On</span>
       </button>
@@ -60,7 +60,7 @@
     </div>
     <!-- 1. Saved loops -->
     <div class="lp-row">
-      <button class="lp-picker" id="lpPicker" data-menu="loopMenu" title="Loops">
+      <button class="lp-picker" id="lpPicker" data-menu="loopMenu" title="Looper">
         <svg viewBox="0 0 24 24" class="lp-ico"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
         <span class="lp-name" id="lpName">New loop</span>
         <span class="lp-range" id="lpRange"></span>
@@ -333,7 +333,6 @@
   <div class="menu bar-menu" id="toolsMenu" role="menu"></div>
   <div class="menu bar-menu" id="practiceMenu" role="menu"></div>
   <div class="menu bar-menu" id="libraryMenu" role="menu"></div>
-  <div class="menu bar-menu" id="notebookMenu" role="menu"></div>
   <div class="menu bar-menu" id="themeMenu" role="menu"></div>
   <div class="menu bar-menu" id="helpMenu" role="menu"></div>
   <div class="menu" id="loopMenu" role="menu"></div>
@@ -403,6 +402,7 @@
   <script src="scalepractice.js"></script>
   <script src="practicestats.js"></script>
   <script src="practicenav.js"></script>
+  <script src="notesplay.js"></script>
   <script src="settings.js"></script>
   <script src="details.js"></script>
   <script src="editmenu.js"></script>

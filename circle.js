@@ -49,16 +49,37 @@
   const $ = (s) => ov.querySelector(s);
   let sel = { k: 0, minor: false };              // k: the place on the circle
 
-  const HELP = [
-    ['What it is', 'The 12 keys in a ring. Going <b>clockwise</b> each key is a fifth higher and has <b>one more sharp</b> (C, G, D, A …). Going <b>counter-clockwise</b> each is a fourth higher and has <b>one more flat</b> (C, F, B♭, E♭ …). The small number by each key is its key signature.'],
-    ['Major and minor', 'The inside ring is the <b>relative minor</b> of the major key next to it: Am and C use the same notes and the same chords; only the home chord changes. A song in Am will often sound happy in its chorus by leaning on C.'],
-    ['Chords that go together', 'Pick a key and the six chords that belong to it light up: the key itself (I), its neighbours on each side (IV to the left, V to the right), and the three minors under them (ii, vi, iii). Almost every pop, rock, folk and country song lives in those six. The 7th (vii°, a diminished chord) is listed beside them.'],
-    ['Find a song\u2019s key', 'Look at the chords of the song: find the spot on the circle where they all fit together, side by side. The one in the middle (or the one the song keeps returning to) is usually the key. <b>Use This Song\u2019s Key</b> does this for you from the chords in your notes.'],
-    ['Write and jam', 'Common moves: I–IV–V (G C D in G), I–V–vi–IV (G D Em C), ii–V–I (Am D G). Moving <b>one step clockwise</b> to the V and back home is the strongest pull in music. Click any chord to hear it.'],
-    ['Transpose and capo', 'To move a song to another key, keep the same numbers: I–IV–V in G (G C D) is I–IV–V in A (A D E). Turn the whole circle by the same number of steps and every chord follows.'],
-    ['Solo over it', 'The key\u2019s scale (listed with each key) is the safe set of notes for soloing. Its relative minor\u2019s pentatonic works over the major key too (A minor pentatonic over C).'],
-  ];
-  $('.cf-helpbody').innerHTML = HELP.map(([t, d]) => `<div class="cf-hitem"><b>${t}</b><p>${d}</p></div>`).join('');
+  // How To Use It: what a fifth is, why it's a circle, and what to do with it
+  const STEP = (x) => `<span class="cf-k">${x}</span>`;
+  const HELP_HTML = `
+    <div class="cf-hintro">
+      <div class="cf-hblock">
+        <h4><span class="cf-hn">1</span>What’s a fifth?</h4>
+        <p>Count up the scale from any note, five letters including the first: ${STEP('C')} D E F ${STEP('G')}. G is the <b>fifth</b> of C. On the guitar it’s <b>7 frets</b> up the same string (or one string over, two frets up: the top note of a power chord).</p>
+        <p>Two notes a fifth apart sound like they belong together, more than any other pair. That pull is what the circle is built on.</p>
+      </div>
+      <div class="cf-hblock">
+        <h4><span class="cf-hn">2</span>Why a circle?</h4>
+        <p>Start on C and keep going up a fifth: ${['C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'D♭', 'A♭', 'E♭', 'B♭', 'F'].map(STEP).join(' → ')} → ${STEP('C')}. After 12 steps you’re back where you began, having met every key once, so the line closes into a ring.</p>
+        <p>Each step <b>clockwise</b> adds <b>one sharp</b> to the key. Each step <b>counter-clockwise</b> (up a fourth) adds <b>one flat</b>. At the bottom, F♯ and G♭ are the same key spelled two ways.</p>
+      </div>
+    </div>
+    <h4 class="cf-hsub">Reading it</h4>
+    <ul class="cf-hlist">
+      <li><b>Outside ring:</b> the 12 major keys. <b>Inside ring:</b> each one’s <b>relative minor</b>, which uses exactly the same notes and chords (C major and A minor). Only the home chord, where the song feels finished, is different.</li>
+      <li><b>Small numbers</b> by the middle: how many sharps (♯) or flats (♭) the key has. Click a key and the panel lists which notes they are.</li>
+      <li><b>Blue:</b> the key you picked, darker; the six chords that belong to it, lighter.</li>
+    </ul>
+    <h4 class="cf-hsub">What to do with it</h4>
+    <div class="cf-hgrid">
+      <div class="cf-hcard"><b>Chords that go together</b><p>A key, its two neighbours and the three minors under them are the key’s six main chords: in G, that’s <b>G C D</b> and <b>Em Am Bm</b>. Most pop, rock, folk and country songs use only these. Click a chord in the panel to hear it.</p></div>
+      <div class="cf-hcard"><b>Find a song’s key</b><p>Look up the song’s chords on the circle: they’ll sit side by side in one spot. The one in the middle, or the chord the song keeps coming back to, is usually the key. <b>Use This Song’s Key</b> works it out from the chords in your notes.</p></div>
+      <div class="cf-hcard"><b>Write and jam</b><p>The strongest move in music is one step clockwise and back: V to I (D to G in G). Try I–IV–V (G C D), I–V–vi–IV (G D Em C) or ii–V–I (Am D G). The <b>Common</b> buttons play them in the key you picked.</p></div>
+      <div class="cf-hcard"><b>Change key (transpose)</b><p>Keep the numbers, move the letters: I–IV–V in G is G C D; in A it’s A D E. Turn the whole circle the same number of steps and every chord comes with it. A capo does it on the guitar: capo 2 on G shapes sounds in A.</p></div>
+      <div class="cf-hcard"><b>Solo over it</b><p>The key’s scale (in the panel) holds the safe notes. The relative minor’s pentatonic fits the major key too: <b>A minor pentatonic</b> over a song in C.</p></div>
+      <div class="cf-hcard"><b>Key signatures</b><p>The sharps always come in the order <b>F C G D A E B</b> and the flats in the reverse, <b>B E A D G C F</b>. A key with 2 sharps (D) has the first two: F♯ and C♯.</p></div>
+    </div>`;
+  $('.cf-helpbody').innerHTML = HELP_HTML;
 
   // ----- The circle -----
   function wheel() {
@@ -176,6 +197,7 @@
       E.insertLines([`[${k.name} · ${k.chords.map((c, i) => `${k.roman[i]} ${c}`).join(' · ')}]`, ''], E.caretRange());
       E.toast(`${k.name} inserted`);
     });
+    if (window.FretStrums && window.FretStrums.volumeControl) acts.appendChild(window.FretStrums.volumeControl());
     box.appendChild(acts);
   }
   function render() { wheel(); info(); }

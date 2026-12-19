@@ -187,7 +187,7 @@
         const d = (pc - o.rootPc + 12) % 12;
         const [x, y] = pt(aOf(f), cOf(i));
         if (set.has(d)) {
-          sv('circle', { cx: x, cy: y, r, fill: d === 0 ? pal.red : pal.blue }, svg);
+          sv('circle', { cx: x, cy: y, r, fill: d === 0 ? pal.red : pal.blue, 'data-sf': `${i}:${f}`, class: 'sc-note' }, svg);
           const label = o.labels === 'notes' ? pretty(o.names[pc] || '') : o.labels === 'degrees' ? o.degs[d] : '';
           if (label) {
             const tx = sv('text', { x, y: y + 3.3, fill: '#ffffff', 'font-family': FONT, 'font-size': label.length > 2 ? 7.2 : 8.6, 'font-weight': 700, 'text-anchor': 'middle' }, svg);
@@ -250,17 +250,19 @@
     return out;
   }
   // A position as tab: its notes in order, bars every 8 notes
-  function scaleTab(t, p, name) {
+  // o.noBars: one run, no bar lines (Scales' own tab); o.lowTop: the low string on top (flipped)
+  function scaleTab(t, p, name, o = {}) {
     const n = t.length;
     const strings = C.stringNames(t).slice().reverse();
     const cols = [];
     p.notes.forEach(([i, f], k) => {
       const c = strings.map(() => '');
       c[n - 1 - i] = String(f);
-      cols.push({ c });
-      if ((k + 1) % 8 === 0) cols.push({ bar: true });
+      cols.push({ c, sf: [i, f] });
+      if (!o.noBars && (k + 1) % 8 === 0) cols.push({ bar: true });
     });
-    if (!cols.length || !cols[cols.length - 1].bar) cols.push({ bar: true });
+    if (!o.noBars && (!cols.length || !cols[cols.length - 1].bar)) cols.push({ bar: true });
+    if (o.lowTop) { strings.reverse(); cols.forEach((c) => { if (c.c) c.c.reverse(); }); }
     return { name, strings, cols };
   }
 
@@ -323,7 +325,7 @@
     renderSetup(); renderResults(); show();
     search.focus();
   }
-  function close() { overlay.hidden = true; ed = null; }
+  function close() { if (tabPlayer && tabPlayer.isPlaying()) tabPlayer.stop(); overlay.hidden = true; ed = null; }
   $o('.cl-close').addEventListener('click', close);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
   overlay.addEventListener('keydown', (e) => e.stopPropagation());
@@ -435,6 +437,78 @@
     });
   }
 
+  // ----- The tab: up the scale (or down), its chord above; loop it like the Licks -----
+  let tabDown = false;
+  const tabPrac = (() => { const L = window.FretPracticeLib; return L ? { ...L.PRAC_DEFAULTS } : { reps: 0, bpm: 50, pause: 0, rampOn: false, rampStart: 40, rampStep: 5 }; })();
+  E.store.get(['scaleTabDown', 'scaleTabPrac']).then((r) => {
+    if (r && r.scaleTabDown === true) tabDown = true;
+    const L = window.FretPracticeLib;
+    if (L && r && r.scaleTabPrac) L.cleanPrac(r.scaleTabPrac, tabPrac);
+  }).catch(() => {});
+  let tabLine = null, tabView = null, tabPlayer = null, tabCols = [];
+  const chordOfScale = (iv) => `${root}${iv.includes(3) && !iv.includes(4) ? (iv.includes(6) && !iv.includes(7) ? 'dim' : 'm') : ''}`;
+  // light up the note playing on the fretboard too
+  function lightBoard(sf) {
+    detail.querySelectorAll('.sc-board circle.sc-on').forEach((c) => c.classList.remove('sc-on'));
+    if (!sf) return;
+    const c = detail.querySelector(`.sc-board circle[data-sf="${sf[0]}:${sf[1]}"]`);
+    if (c) c.classList.add('sc-on');
+  }
+  function tabCard(sc, t, p, k) {
+    const L = window.FretPracticeLib, T = window.FretTabs;
+    const box = h('div', 'sc-tabcard tb-overlay');
+    const top = h('div', 'sc-tabtop');
+    top.appendChild(h('span', 'cl-hint', `Tab · Position ${k + 1}${pos === 'all' ? ' (choose a Position to change it)' : ''}`));
+    top.appendChild(h('span', 'lk-sp'));
+    const dl = h('label', 'tb-switch');
+    dl.title = 'Down the scale (off: up the scale)';
+    const cb = h('input'); cb.type = 'checkbox'; cb.checked = tabDown;
+    cb.addEventListener('change', () => { tabDown = cb.checked; E.store.set({ scaleTabDown: tabDown }).catch(() => {}); show(); });
+    dl.append(cb, h('span', null, 'Down The Scale'));
+    top.appendChild(dl);
+    box.appendChild(top);
+    // up, or down; flipped like the fretboard (the low string on top)
+    const lowTop = look.flip && !look.vertical;
+    const notes = tabDown ? p.notes.slice().reverse() : p.notes.slice();
+    const tab = scaleTab(t, { ...p, notes }, '', { noBars: true, lowTop });
+    const ch = chordOfScale(sc.iv);
+    const c0 = tab.cols.find((x) => !x.bar); if (c0) c0.ch = pretty(ch);
+    tabCols = tab.cols;
+    if (T && T.view) {
+      tabView = T.view(tab, { ticks: true, noEnd: true });
+      box.appendChild(tabView);
+      // double-click the chord name to hear it
+      tabView.addEventListener('dblclick', (e) => {
+        const nm = e.target.closest('.tb-chname');
+        if (!nm) return;
+        const snd = window.FretStrums && window.FretStrums.sound;
+        if (!snd) return;
+        snd.stop();
+        snd.setInstrument(C.getInstrument ? C.getInstrument() : 'guitar');
+        snd.chord(ch, snd.start() + 0.05, 'D', 1.1, 0.5);
+      });
+    } else box.appendChild(h('pre', 'tb-preview', T.toRows(tab, 64).join('\n')));
+    // what plays: each step an eighth
+    const all = tab.cols.map((c) => (c.bar ? c : { ...c, u: 0.5 }));
+    const open = tab.strings.map((_, r) => (lowTop ? t[r] : t[t.length - 1 - r]));
+    tabLine = () => L.eventsOf(all, open, C.getCapo ? C.getCapo() : 0);
+    if (L && L.makePlayer) {
+      if (!tabPlayer) {
+        tabPlayer = L.makePlayer({
+          prac: tabPrac, save: () => E.store.set({ scaleTabPrac: { ...tabPrac } }).catch(() => {}),
+          sound: () => { const i = C.getInstrument ? C.getInstrument() : 'guitar'; return i === 'guitar' && C.getTuning().length === 7 ? 'guitar7' : i; },
+          getLine: () => (tabLine ? tabLine() : { events: [], beats: 1 }),
+          onNote: (e) => {
+            if (tabView) tabView.light(e ? e.cols : []);
+            lightBoard(e && tabCols[e.col] ? tabCols[e.col].sf : null);
+          },
+        });
+      }
+      box.appendChild(tabPlayer.render());
+    }
+    return box;
+  }
+
   function show() {
     renderSetup();
     detail.textContent = '';
@@ -455,8 +529,7 @@
     const p = pos !== 'all' && ps[pos] ? ps[pos] : ps[0];
     if (p) {
       const k = pos !== 'all' && ps[pos] ? pos : 0;
-      detail.appendChild(h('div', 'cl-hint', `Tab · Position ${k + 1}${pos === 'all' ? ' (choose a Position to change it)' : ''}`));
-      detail.appendChild(h('pre', 'tb-preview', window.FretTabs.toRows(scaleTab(t, p, ''), 64).join('\n')));
+      detail.appendChild(tabCard(s, t, p, k));
     }
   }
 

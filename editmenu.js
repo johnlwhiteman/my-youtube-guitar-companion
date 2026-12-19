@@ -8,8 +8,8 @@
  *              Song Details · Page Break · Captions/Subtitles)
  *   Section ▸  [Intro] [Verse #] [Chorus] …
  *   From Another Video ▸   Chorus ▸ · Verses ▸ · Everything ▸   (each: the songs)
- *   FORMAT   Lines Between · Tidy · Transformations · Renumber Verses
- *   SONG     Guess the Key · Keep Sections Intact
+ *   FORMAT   Lines Between · Tidy · Transformations · Renumber Verses · Keep Sections Intact
+ * (Key Guesser is under Tools.)
  *
  * Loaded last (its builder runs after all the others).
  */
@@ -23,8 +23,7 @@
   const INSERT_MAIN = [/^Chord$/, /^Lick$/, /^Scale$/, /^Strum$/, /^Tab$/];
   const INSERT_MORE = [[/^Chorus$/, 'This Song’s Chorus'], [/^Verse$/, 'This Song’s Verse'], /^Loop$/, /^Song Details$/, [/^Insert Page Break$/, 'Page Break'], [/^Insert Captions\/Subtitles$/, 'Captions/Subtitles']];
   const GROUPS = [
-    ['Format', [/^Lines Between$/, /^Tidy$/, /^Transformations$/, /^Renumber Verses$/]],
-    ['Song', [/^Guess the Key$/, /^Keep Sections Intact$/]],
+    ['Format', [/^Lines Between$/, /^Tidy$/, /^Transformations$/, /^Renumber Verses$/, /^Keep Sections Intact$/]],
   ];
   const ICON = {
     insert: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -66,6 +65,8 @@
       if (!found.length) return;
       menu.append(header(title), ...found);
     });
+    const kg = take(/^Key Guesser$/);                         // (on Tools, not here)
+    void kg;
     if (pool.length) menu.append(E.sep(), ...pool);           // anything else, at the end
   };
 

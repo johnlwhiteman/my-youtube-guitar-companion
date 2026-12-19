@@ -176,7 +176,7 @@
     const words = ['No', 'One', 'Two', 'Three'];
     E.toast(`${words[n]} empty line${n === 1 ? '' : 's'} between lyrics; ${words[sec].toLowerCase()} before each section`);
   }
-  // Edit ▸ Song ▸ Guess the Key, Tools ▸ Guess Key: from the chords in your notes
+  // Edit ▸ Song ▸ Key Guesser, Tools ▸ Key Guesser: from the chords in your notes
   E.showKey = () => showKey();
   function showKey() {
     E.closeMenus();
@@ -191,23 +191,25 @@
       document.body.appendChild(ov);
     }
     const sure = g.sure > 0.5 ? 'Very likely' : g.sure > 0.2 ? 'Likely' : 'Maybe';
+    // already in the notes (a Key: line, or the details line's Key …)? Then there's nothing to add.
+    const hasKey = [...editorEl.children].some((b) => /(^|,)\s*key\s*:?\s+[A-G]/i.test(b.textContent.replace(/\u00a0/g, ' ')) && b.textContent.length < 160 && !b.classList.contains('fn-lyric'));
     ov.innerHTML = `
-      <div class="cl-win kg-win" role="dialog" aria-modal="true" aria-label="Guess the Key" tabindex="-1">
-        <div class="cl-head"><span class="cl-title">Guess the Key</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="cl-win kg-win" role="dialog" aria-modal="true" aria-label="Key Guesser" tabindex="-1">
+        <div class="cl-head"><span class="cl-title">Key Guesser</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="kg-body">
           <div class="kg-sure">${sure}</div>
           <div class="kg-key">${esc(g.key.name)}</div>
           ${g.capo ? `<div class="kg-capo">With the capo on fret ${g.capo}, it sounds in <b>${esc(g.sounds)}</b>.</div>` : ''}
           ${g.others.length ? `<div class="kg-also">Could also be ${g.others.map((o) => `<b>${esc(o.name)}</b>`).join(' or ')}</div>` : ''}
           <div class="kg-from">From ${g.count} chord${g.count === 1 ? '' : 's'} in your notes: ${g.chords.map(esc).join(' · ')}</div>
-          <div class="kg-acts"><button class="cl-btn primary kg-add" type="button">Add To Notes</button><button class="cl-btn kg-close" type="button">Close</button></div>
+          <div class="kg-acts">${hasKey ? '' : '<button class="cl-btn primary kg-add" type="button" title="Put a Key: line under the title">Add To Editor</button>'}<button class="cl-btn kg-close" type="button">Close</button></div>
         </div>
       </div>`;
     ov.hidden = false;
     const close = () => { ov.hidden = true; };
     ov.querySelector('.cl-close').addEventListener('click', close);
     ov.querySelector('.kg-close').addEventListener('click', close);
-    ov.querySelector('.kg-add').addEventListener('click', () => {
+    if (!hasKey) ov.querySelector('.kg-add').addEventListener('click', () => {
       close();
       const line = `Key: ${g.key.name}${g.capo ? ` (capo ${g.capo}: sounds in ${g.sounds})` : ''}`;
       const first = [...editorEl.children].find((b) => !/^H[1-3]$/.test(b.tagName));
@@ -224,7 +226,7 @@
     [['Intro'], ['Verse'], ['Verse #'], ['Chorus']].forEach(([label]) =>
       m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, hint: label === 'Verse #' ? 'next number' : '', onPick: () => insertSection(label === 'Verse #' ? `Verse ${nextVerse()}` : label) })));
     m.appendChild(E.sep());
-    ['Pre-Chorus', 'Bridge', 'Solo', 'Outro'].forEach((label) =>
+    ['Pre-Chorus', 'Bridge', 'Interlude', 'Solo', 'Strum', 'Outro'].forEach((label) =>
       m.appendChild(E.item({ html: `<span class="sub-name">[${esc(label)}]</span>`, onPick: () => insertSection(label) })));
     m.appendChild(E.sep());
     m.appendChild(E.item({ html: '<span class="sub-name">[Chords]</span>', hint: 'chord charts', onPick: insertChordsBar }));
@@ -416,7 +418,7 @@
     menu.lastElementChild.dataset.insert = '1';
     menu.append(transformItem(), spacingItem(), E.item({ html: `${SECTION_ICON}<span>Renumber Verses</span>`, onPick: renumberVerses }));
     const FC = window.FretChords;
-    if (FC && FC.guessKey) { const none = !(FC.songChords && FC.songChords().length); menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess the Key</span>', hint: none ? 'Needs chords' : '', disabled: none, onPick: showKey })); }
+    if (FC && FC.guessKey) { const none = !(FC.songChords && FC.songChords().length); menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Key Guesser</span>', hint: none ? 'Needs chords' : '', disabled: none, onPick: showKey })); }
   };
 
   // Edit ▸ Transformations ▸ Lowercase / Uppercase / Capitalize (the selection, or all of it)
@@ -455,16 +457,14 @@
     const FC = window.FretChords;
     const items = [E.sep()];
     if (FC && FC.setLook) {
-      // Lyrics Only, and Chords Only / Tabs Only when the song has chords / tabs
+      // Lyrics Only, and Tabs Only when the song has tabs
       const look = FC.getLook();
       FC.classify();
       const ed = document.getElementById('editor');
-      const hasChords = !!ed.querySelector('.fn-chordline, img.fn-chordpic');
       const hasTabs = !!ed.querySelector('.fn-tab');
       const hasLyrics = !!ed.querySelector('.fn-lyric');
       const pick = (v, msg) => { E.closeMenus(); const on = look !== v; FC.setLook(on ? v : 'all'); if (on && msg) E.toast(msg); };
-      if (hasLyrics || look === 'lyrics') items.push(E.item({ html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: look === 'lyrics', onPick: () => pick('lyrics', 'Lyrics only: chords, tabs, strum patterns and pictures are hidden (not deleted). Pick it again to show them.') }));
-      if (hasChords || look === 'chords') items.push(E.item({ html: `${ICON.chordEd}<span>Chords Only</span>`, selected: look === 'chords', onPick: () => pick('chords', 'Chords only: the lyrics, tabs and strum patterns are hidden (not deleted). Pick it again to show them.') }));
+      if (hasLyrics || look === 'lyrics') items.push(E.item({ html: `${FC.LYR_ICON}<span>Lyrics Only</span>`, selected: look === 'lyrics', onPick: () => pick('lyrics', 'Lyrics only: just the parts with words, and the [Chords] charts under them. The rest is hidden (not deleted); pick it again to show it.') }));
       if (hasTabs || look === 'tabs') items.push(E.item({ html: `${ICON.tabEd}<span>Tabs Only</span>`, selected: look === 'tabs', onPick: () => pick('tabs', 'Tabs only: everything but the tabs (and section labels) is hidden (not deleted). Pick it again to show it all.') }));
     }
 

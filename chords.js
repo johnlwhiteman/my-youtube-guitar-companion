@@ -121,6 +121,9 @@
   }
   // [Verse 1], [Chorus] … with or without a comment after it on the same line ([Verse 2] softly)
   const SECTION_RE = /^[\s\u00a0]*\[[^\]]{1,40}\](?:[\s\u00a0].*)?$/;
+  // Strum, Tab and Solo written without brackets (Strum: D DU UDU, Tab 2, Solo:) are labels too (bold)
+  let look = 'all';                                   // View ▸ Lyrics Only / Tabs Only (see setLook)
+  const LABEL_RE = /^[\s\u00a0]*(?:strum(?:ming)?(?:[\s\u00a0]+pattern)?|tabs?|solo)(?:[\s\u00a0]*\d+)?[\s\u00a0]*(?::.*)?$/i;
   // A tab line: a string name, then |, frets, dashes and techniques (e|-0--3-|)
   const TAB_RE = /^\s*[A-Ga-g][#b]?\s*\|[-\d|hpbrstx\/\\~^().*\s]*$/;
 
@@ -796,7 +799,7 @@
         continue;
       }
       const chord = !isHeading && isChordLine(text);
-      const section = !isHeading && !chord && SECTION_RE.test(text);
+      const section = !isHeading && !chord && (SECTION_RE.test(text) || LABEL_RE.test(text));
       if (b.classList.contains('fn-chordsbar')) b.classList.remove('fn-chordsbar');   // (an older version's marker)
       // a tab line, or the ticks under a tab (|   |   |)
       const tabLine = !isHeading && !chord && !section && (TAB_RE.test(text) || (prevTab && /^[\s\u00a0|]*\|[\s\u00a0|]*$/.test(text)));
@@ -812,6 +815,7 @@
       prevTab = tabLine;
     }
     sectionComments();
+    if (look === 'lyrics') markLyrics();
     // Write chords the standard way (AM7 → Am7) once you've moved past them.
     let fixedAny = false;
     const sel = getSelection();
@@ -1779,15 +1783,51 @@
   // ---------------------------------------------------------------------------
   let lyricsOnly = false;
   const LYR_ICON = '<svg viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/><path d="M17 15.5c0-1 .7-1.5 1.5-1.5s1.5.6 1.5 1.4c0 1.6-3 1.6-3 4.1h3" stroke-width="1.4"/></svg>';
-  // View ▸ Lyrics Only / Chords Only / Tabs Only: one at a time (or everything)
-  let look = 'all';
-  const LOOKS = ['all', 'lyrics', 'chords', 'tabs'];
+  // View ▸ Lyrics Only / Tabs Only: one at a time (or everything); look is declared at the top
+  const LOOKS = ['all', 'lyrics', 'tabs'];
+  // Lyrics Only shows just the parts with words (verses, choruses …) and the [Chords] charts
+  // (moved under them); the title, the details, Key: lines, chord lines, tabs, strums and solos are hidden.
+  const META_RE = /^[\s\u00a0]*(?:key|capo|tuning|tempo|bpm|time|artist|album|instrument|chords used|difficulty|author|year)[\s\u00a0]*:/i;
+  function markLyrics() {
+    const ed = document.getElementById('editor');
+    if (!ed) return;
+    const all = [...ed.children];
+    const isLabel = (b) => b.classList.contains('fn-section');
+    const words = (b) => !/^H[1-6]$/.test(b.tagName) && !b.classList.contains('fn-chordline') && !b.classList.contains('fn-tab') && !b.classList.contains('fn-strum')
+      && !b.classList.contains('fn-section') && !b.classList.contains('fn-details') && !b.classList.contains('fn-blank') && !!b.textContent.trim() && !META_RE.test(b.textContent)
+      && !/\|.*-.*\|/.test(b.textContent);
+    const show = new Set(), end = new Set();
+    if (!all.some(isLabel)) {
+      all.forEach((b) => { if (words(b) || b.classList.contains('fn-blank')) show.add(b); });
+    } else {
+      let i = all.findIndex(isLabel);
+      while (i >= 0 && i < all.length) {
+        let j = i + 1;
+        while (j < all.length && !isLabel(all[j])) j++;
+        const part = all.slice(i, j);
+        const label = all[i].textContent.trim();
+        if (/^\[\s*chords\s*\]/i.test(label)) part.forEach((b) => { if (b === all[i] || b.querySelector('img') || b.classList.contains('fn-blank')) { show.add(b); end.add(b); } });
+        else if (part.slice(1).some(words)) part.forEach((b) => { if (b === all[i] || words(b) || b.classList.contains('fn-blank')) show.add(b); });
+        i = j;
+      }
+    }
+    all.forEach((b) => {
+      if (b.classList.contains('fn-lo') !== show.has(b)) b.classList.toggle('fn-lo', show.has(b));
+      if (b.classList.contains('fn-lo-end') !== end.has(b)) b.classList.toggle('fn-lo-end', end.has(b));
+      if (!b.classList.length) b.removeAttribute('class');
+    });
+  }
+  function unmarkLyrics() {
+    const ed = document.getElementById('editor');
+    if (ed) ed.querySelectorAll('.fn-lo, .fn-lo-end').forEach((b) => { b.classList.remove('fn-lo', 'fn-lo-end'); if (!b.classList.length) b.removeAttribute('class'); });
+  }
   function setLook(v, save = true) {
     look = LOOKS.includes(v) ? v : 'all';
     lyricsOnly = look === 'lyrics';
     const html = document.documentElement;
+    if (look === 'lyrics') markLyrics(); else unmarkLyrics();
     html.classList.toggle('lyrics-only', look === 'lyrics');
-    html.classList.toggle('chords-only', look === 'chords');
+    html.classList.remove('chords-only');
     html.classList.toggle('tabs-only', look === 'tabs');
     clearKept();
     if (save) E.store.set({ notesLook: { lyricsOnly, look } }).catch(() => {});
@@ -1809,7 +1849,7 @@
       n.classList.add('fn-keep');
       if (!keptHint && getComputedStyle(n).display !== 'none') {
         const hides = (look === 'lyrics' && n.classList.contains('fn-chordline')) || (look !== 'lyrics' && n.classList.contains('fn-lyric'));
-        if (hides) { keptHint = true; E.toast(`${look === 'lyrics' ? 'Lyrics Only' : look === 'chords' ? 'Chords Only' : 'Tabs Only'} is on: what you type stays in view, but lines like it are hidden. View ▸ ${look === 'lyrics' ? 'Lyrics Only' : look === 'chords' ? 'Chords Only' : 'Tabs Only'} shows everything again.`); }
+        if (hides) { keptHint = true; E.toast(`${look === 'lyrics' ? 'Lyrics Only' : 'Tabs Only'} is on: what you type stays in view, but lines like it are hidden. View ▸ ${look === 'lyrics' ? 'Lyrics Only' : 'Tabs Only'} shows everything again.`); }
       }
     }, true);
     E.onVideo(clearKept);

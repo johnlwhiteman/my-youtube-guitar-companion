@@ -2,7 +2,7 @@
  * Companion's Chords).
  *
  * Left: Find a Chord, All · Library · Mine, and every chord type for the
- * root, grouped (Triads, Suspended & Added, Sevenths, Extended).
+ * root, grouped (Major & Minor, Suspended & Added, Sevenths, Extended); the song's chords on top.
  * Right: Root, guitar type, tuning, Diagrams · Text; the chord's name,
  * notes and formula; then a card for every shape (the usual one first).
  * Clicking a card chooses it (your songs show it); Insert into Chords adds it
@@ -17,11 +17,11 @@
 
   // Chord types, grouped. iv: semitones above the root (9th = 14 …) for notes and formula.
   const TYPES = [
-    { s: '', name: 'Major', group: 'Triads', iv: [0, 4, 7] },
-    { s: 'm', name: 'Minor', group: 'Triads', iv: [0, 3, 7] },
-    { s: 'dim', name: 'Diminished', group: 'Triads', iv: [0, 3, 6] },
-    { s: 'aug', name: 'Augmented', group: 'Triads', iv: [0, 4, 8] },
-    { s: '5', name: 'Power chord (5)', group: 'Triads', iv: [0, 7] },
+    { s: '', name: 'Major', group: 'Major & Minor', iv: [0, 4, 7] },
+    { s: 'm', name: 'Minor', group: 'Major & Minor', iv: [0, 3, 7] },
+    { s: 'dim', name: 'Diminished', group: 'Major & Minor', iv: [0, 3, 6] },
+    { s: 'aug', name: 'Augmented', group: 'Major & Minor', iv: [0, 4, 8] },
+    { s: '5', name: 'Power chord (5)', group: 'Major & Minor', iv: [0, 7] },
     { s: 'sus2', name: 'Suspended 2nd', group: 'Suspended & Added', iv: [0, 2, 7] },
     { s: 'sus4', name: 'Suspended 4th', group: 'Suspended & Added', iv: [0, 5, 7] },
     { s: 'add9', name: 'Added 9th', group: 'Suspended & Added', iv: [0, 4, 7, 14] },
@@ -71,7 +71,7 @@
         <div class="cl-left">
           <input class="cl-search" type="search" placeholder="Find A Chord" aria-label="Find A Chord" maxlength="20" spellcheck="false">
           <div class="cl-filters" role="radiogroup">
-            <button data-f="all" class="on">All</button><button data-f="triads" title="Only the three-note chords: major, minor, diminished, augmented, sus2, sus4">Triads</button><button data-f="lib">Library</button><button data-f="mine">Mine</button>
+            <button data-f="all" class="on">All</button><button data-f="lib">Library</button><button data-f="mine">Mine</button>
           </div>
           <div class="cl-results"></div>
         </div>
@@ -167,6 +167,14 @@
     results.textContent = '';
     let any = false;
     const group = (label) => results.appendChild(h('div', 'cl-group', label));
+    // This Song: the chords in your notes, in the order they first come, at the top
+    if (filter !== 'mine') {
+      let song = [];
+      try { song = C.songChords ? [...new Set(C.songChords().map((x) => x.name))] : []; } catch (_) {}
+      const ql = q.toLowerCase();
+      song = song.filter((n) => !q || n.toLowerCase().startsWith(ql) || pretty(n).toLowerCase().startsWith(ql));
+      if (song.length) { group('This Song'); song.forEach((n) => { const b = item(n, 'In your notes'); b.classList.add('song'); results.appendChild(b); }); any = true; }
+    }
     // Library: every type for the root, or the types matching what you typed
     if (filter !== 'mine') {
       let r = root, rest = null;
@@ -176,8 +184,7 @@
         let last = '';
         for (const t of TYPES) {
           if (rest != null && rest && !t.s.toLowerCase().includes(rest) && !t.name.toLowerCase().startsWith(rest)) continue;
-          if (filter === 'triads' && !isTriadType(t)) continue;
-          const g = filter === 'triads' ? 'Triads' : t.group;
+          const g = t.group;
           if (g !== last) { group(g); last = g; }
           results.appendChild(item(r + t.s, t.name));
           any = true;
@@ -210,12 +217,6 @@
     filter = b.dataset.f;
     $o('.cl-filters').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     renderResults();
-    // Triads: show a triad, in the Triads view
-    if (filter === 'triads') {
-      const t = typeOf(selected);
-      if (!isTriadType(t)) showChord(root + (t && t.iv[1] === 3 ? 'm' : '')); else showChord(selected);
-      if (!triadView) { triadView = true; renderSetup(); showChord(selected); }
-    }
   });
 
   // ---------------------------------------------------------------------------
@@ -249,11 +250,6 @@
       b.addEventListener('click', () => { const was = triadView; triadView = false; C.setView(v); if (was) { renderSetup(); showChord(selected); } });
       seg.appendChild(b);
     });
-    const tb = h('button', triadView ? 'on' : '', 'Triads');
-    tb.title = 'Triads: the chord as three notes on three strings next to each other, up the neck (root position and both inversions)';
-    tb.disabled = !!ed;
-    tb.addEventListener('click', () => { triadView = true; renderSetup(); showChord(selected); });
-    seg.appendChild(tb);
     const can = !ed && !!selected && (C.voicings(selected) || []).length > 0;
     const insTitle = !can ? 'Pick a chord first' : insertAfter ? `Put ${pretty(selected)} in your notes right after the ${pretty(insertAfter.name)} you pointed at` : `Put ${pretty(selected)} in your notes, where your cursor was`;
     // the shape picked (its card is highlighted): Save / Delete / Copy work on it

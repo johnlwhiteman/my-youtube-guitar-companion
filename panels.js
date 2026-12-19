@@ -35,7 +35,7 @@
   };
   const WINS = [
     { key: 'metro', label: 'Metronome', el: () => $('metro'), open: () => window.FretMetronome && window.FretMetronome.setOpen(true), stop: () => window.FretMetronome && window.FretMetronome.setOn(false) },
-    { key: 'tuner', label: 'Tuner', el: () => $('tuner'), open: () => window.FretTuner && window.FretTuner.setOpen(true), stop: () => window.FretTuner && window.FretTuner.stop() },
+    { key: 'tuner', label: 'Pitch Pipe', el: () => $('tuner'), open: () => window.FretTuner && window.FretTuner.setOpen(true), stop: () => window.FretTuner && window.FretTuner.stop() },
     { key: 'mictuner', label: 'Mic Tuner', el: () => $('mictuner'), open: () => window.FretMicTuner && window.FretMicTuner.open(), stop: () => window.FretMicTuner && window.FretMicTuner.stop() },
   ];
   let pos = {};          // key → { x, y }
@@ -131,7 +131,7 @@
   const prev = E.builders.toolsMenu;
   E.builders.toolsMenu = (menu) => {
     if (prev) prev(menu);
-    const loops = E.item({ html: `${ICONS.loops}<span>Loops</span>`, onPick: () => { E.closeMenus(); if (window.FretLoops && window.FretLoops.setOpen) window.FretLoops.setOpen(true); $('loops').scrollIntoView({ block: 'nearest' }); } });
+    const loops = E.item({ html: `${ICONS.loops}<span>Looper</span>`, onPick: () => { E.closeMenus(); if (window.FretLoops && window.FretLoops.setOpen) window.FretLoops.setOpen(true); $('loops').scrollIntoView({ block: 'nearest' }); } });
     const metro = E.item({ html: `${ICONS.metro}<span>Metronome</span>`, onPick: () => show('metro') });
     const tuner = [...menu.children].find((x) => /^\s*Tuner\s*$/.test(x.textContent));
     if (tuner) { menu.insertBefore(loops, tuner); menu.insertBefore(metro, tuner); } else menu.append(loops, metro);

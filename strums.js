@@ -659,7 +659,7 @@
       b.addEventListener('click', () => { prefs.inst = id; savePrefs(); inst.querySelectorAll('.sr-segbtn').forEach((x) => x.classList.toggle('on', x === b)); if (playing) S().setInstrument(id); });
       inst.appendChild(b);
     });
-    play.append(playBtn, cat, chSel, bpmBox, inst);
+    play.append(playBtn, cat, chSel, bpmBox, inst, window.FretStrums.volumeControl());
     right.appendChild(play);
     if (focusName) { name.focus(); name.select(); } else focusView();
   }
@@ -834,28 +834,39 @@
   addEditorNav();
   setTimeout(addEditorNav, 0);
 
-  // Tools: Loops, Metronome, Tuner, Mic Tuner …, then Guess Key.
-  // (Chords, Scales, Tabs and Strums are under Library on the menu bar.)
+  // Tools: Looper, Metronome, Tuner ▸ (Mic Tuner, Pitch Pipe); then Note Finder, Circle of Fifths … and Key Guesser.
+  // (Chords, Scales, Tabs and Strums are under Editors on the menu bar.)
   const prev = E.builders.toolsMenu;
   E.builders.toolsMenu = (menu) => {
     if (prev) prev(menu);
     const all = [...menu.children].filter((x) => x.classList.contains('menu-item'));
     const find = (re) => all.find((x) => re.test(x.textContent.trim()));
-    const tools = [/^Loops$/, /^Metronome$/, /^Tuner$/, /^Mic Tuner$/].map(find).filter(Boolean);
+    const looper = find(/^Looper$/), metro = find(/^Metronome$/), pipe = find(/^Tuner$/), mic = find(/^Mic Tuner$/);
     const gone = all.filter((x) => /^(Chords?|Scales?|Tabs?|Strums?)( Editor)?$/.test(x.textContent.trim()));
-    const rest = all.filter((x) => !tools.includes(x) && !gone.includes(x));
+    const rest = all.filter((x) => ![looper, metro, pipe, mic].includes(x) && !gone.includes(x));
     menu.textContent = '';
-    menu.append(...tools);
+    if (looper) menu.append(looper);
+    if (metro) menu.append(metro);
+    // Tuner ▸ Mic Tuner · Pitch Pipe
+    const svgOf = (it) => { const s = it && it.querySelector('svg'); return s ? s.outerHTML : ''; };
+    const pipeIcon = svgOf(pipe), micIcon = svgOf(mic);
+    menu.append(E.item({
+      html: `${pipeIcon}<span>Tuner</span>`,
+      sub: (m) => {
+        m.appendChild(E.item({ html: `${micIcon}<span>Mic Tuner</span>`, onPick: () => { E.closeMenus(); if (window.FretPanels) window.FretPanels.show('mictuner'); } }));
+        m.appendChild(E.item({ html: `${pipeIcon}<span>Pitch Pipe</span>`, onPick: () => { E.closeMenus(); if (window.FretPanels) window.FretPanels.show('tuner'); } }));
+      },
+    }));
     if (rest.length) menu.append(E.sep(), ...rest);
-    // Guess Key: from the chords in your notes (greyed out until there are some)
+    // Key Guesser: from the chords in your notes (greyed out until there are some), with the tools above
     const FC = window.FretChords;
     if (FC && FC.guessKey && E.showKey) {
       let none = true;
       try { none = !(FC.songChords && FC.songChords().length); } catch (_) {}
-      menu.append(E.sep(), E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Guess Key</span>', hint: none ? 'Needs chords' : '', disabled: none, onPick: () => E.showKey() }));
+      menu.append(E.item({ html: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 4h3v3M14.5 9.5l2 2"/></svg><span>Key Guesser</span>', hint: none ? 'Needs chords' : '', disabled: none, onPick: () => E.showKey() }));
     }
   };
-  // Library ▸ Chords, Scales, Tabs, Strums
+  // Editors ▸ Chords, Scales, Tabs, Strums
   const icon = (id) => { const b = document.getElementById(id); const svg = b && b.querySelector('svg'); return svg ? svg.outerHTML : ''; };
   E.libraryItems = () => [
     ['chordEditorBtn', 'Chords', () => window.FretChordLib && window.FretChordLib.open()],
@@ -871,8 +882,15 @@
   const GLYPH = { D: 'M10 2v14M4.5 10.5L10 16.5l5.5-6', U: 'M10 18V4M4.5 9.5L10 3.5l5.5 6', X: 'M5 5l10 10M15 5L5 15' };
   const glyphSvg = (v) => (GLYPH[v] ? `<svg viewBox="0 0 20 20" class="sr-g sr-${v}"><path d="${GLYPH[v]}"/></svg>` : '<svg viewBox="0 0 20 20" class="sr-g sr-rest"><path d="M5.5 10h9"/></svg>');
 
+  /** A strum pattern by name: this song's saved ones first, then the library's. */
+  async function findPattern(name) {
+    await load();
+    const n = String(name || '').trim().toLowerCase();
+    const lib = (window.FretStrumPractice && window.FretStrumPractice.STRUMS) || [];
+    return strums.find((x) => x.name.toLowerCase() === n) || lib.find((x) => x.name.toLowerCase() === n) || null;
+  }
   window.FretStrums = Object.assign(window.FretStrums || {}, {
-    open, insertSaved, cleanStrum, reshape, countLabels, PRESETS, TIMES, picture, glyphSvg,
+    open, insertSaved, findPattern, cleanStrum, reshape, countLabels, PRESETS, TIMES, picture, glyphSvg,
     /** Put a pattern (its name, beats, sub, bars, cells, acc) in the notes as a picture, under its name. */
     insertPattern: (p, range, noLabel) => put(p, range, noLabel),
     current: () => (cur ? copy(cur) : null),

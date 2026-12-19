@@ -62,7 +62,7 @@
   setTimeout(watch, 0); setTimeout(watch, 800);
 
   // ----- The window -----
-  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" class="ln"/></svg>';
+  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M3 3.5V20.5H21" class="ln"/><path d="M5.5 16l4-5 3.5 3 4.5-7 3 2.5" class="ln"/><circle cx="17.5" cy="7" r="1.9" class="dot root"/><circle cx="9.5" cy="11" r="1.9" class="dot"/></svg>';
   const ov = h('div', 'cl-overlay ps-overlay');
   ov.hidden = true;
   ov.innerHTML = `<div class="cl-win ps-win" role="dialog" aria-modal="true" aria-label="Statistics">

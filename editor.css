@@ -1439,11 +1439,11 @@ html[data-theme="dark"] .si-chip { background: #8b5cf6; }
 /* [Chords]: a picture per chord, side by side */
 #editor img.fn-chordpic, #render img.fn-chordpic { margin: 2px 6px 6px 0; border-radius: 0; }
 /* Lyrics Only: hide what isn't lyrics (nothing is removed from the notes) */
-html.lyrics-only #editor .fn-chordline,
-html.lyrics-only #editor .fn-tab,
-html.lyrics-only #editor .fn-strum,
-html.lyrics-only #editor img.fn-img,
-html.lyrics-only #editor p:has(> img.fn-img:only-child) { display: none !important; }
+/* Lyrics Only: just the parts with words and the [Chords] charts (moved under them) */
+html.lyrics-only #editor { display: flex; flex-direction: column; }
+html.lyrics-only #editor > :not(.fn-lo):not(.fn-keep) { display: none !important; }
+html.lyrics-only #editor > .fn-lo-end { order: 1; }
+html.lyrics-only #editor > .fn-lo-end.fn-section { margin-top: 1.6em; }
 html.lyrics-only #editor .fn-lyric { margin-top: 0; }
 /* ===== Mic Tuner window ===== */
 .metro.tool-float.tool-mictuner { width: min(560px, calc(100vw - 12px)); gap: 10px; }
@@ -1659,11 +1659,7 @@ html[data-theme="dark"] .fb-wood { fill: #4e3222; }
 .si-formacts { display: flex; gap: 6px; flex: 1 1 100%; }
 .si-form.editing { padding: 8px; border-radius: 9px; background: color-mix(in srgb, var(--focus) 7%, transparent); }
 .si-foot { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); }
-/* View ▸ Chords Only / Tabs Only (hidden, not deleted; printing follows) */
-html.chords-only #editor .fn-lyric,
-html.chords-only #editor .fn-tab,
-html.chords-only #editor .fn-strum,
-html.chords-only #editor > p:not(.fn-chordline):not(.fn-section):not(.fn-blank):not(.fn-details):not(:has(img)),
+/* View ▸ Tabs Only (hidden, not deleted; printing follows) */
 html.tabs-only #editor .fn-lyric,
 html.tabs-only #editor .fn-chordline,
 html.tabs-only #editor .fn-strum,
@@ -2642,11 +2638,22 @@ html[data-theme="dark"] .sr-g.sr-END { color: #ff7a6b; }
 .cf-prog b { font-weight: 700; color: var(--muted); margin-right: 3px; }
 .cf-prog:hover { border-color: var(--focus); }
 .cf-acts { margin-top: 4px; }
-.cf-help { border: 1px solid var(--border); border-radius: 10px; background: var(--paper); padding: 8px 12px; }
-.cf-help summary { cursor: pointer; font: 700 13px system-ui, sans-serif; }
-.cf-helpbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 18px; margin-top: 8px; }
-.cf-hitem b { font-size: 12.5px; }
-.cf-hitem p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text); }
+.cf-help { border: 1px solid var(--border); border-radius: 10px; background: var(--paper); padding: 8px 14px; }
+.cf-help summary { cursor: pointer; font: 700 13.5px system-ui, sans-serif; padding: 2px 0; }
+.cf-helpbody { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.cf-helpbody p { margin: 4px 0; }
+.cf-helpbody h4 { margin: 0 0 4px; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+.cf-hintro { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.cf-hblock { background: color-mix(in srgb, #2f80ed 6%, var(--paper)); border-radius: 10px; padding: 10px 14px; }
+.cf-hn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #2f80ed; color: #fff; font-size: 11.5px; }
+.cf-k { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 5px; background: color-mix(in srgb, #2f80ed 16%, var(--paper)); font-weight: 700; text-align: center; }
+.cf-hsub { margin: 14px 0 4px !important; }
+.cf-hlist { margin: 0; padding-left: 18px; }
+.cf-hlist li { margin: 3px 0; }
+.cf-hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.cf-hcard { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+.cf-hcard > b { font-size: 13px; }
+.cf-hcard p { font-size: 12.8px; }
 .et-dots { display: flex; gap: 6px; min-height: 10px; }
 .et-dot { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text) 14%, var(--paper)); }
 .et-dot.used { background: #2f80ed; }
@@ -2691,3 +2698,158 @@ html[data-theme="dark"] .hand-svg.paw .hf, html[data-theme="dark"] .hand-svg.paw
 .fh-pic g.p circle { fill: #e9d3a6; }
 .fh-pic g.p text { fill: #6b5326; }
 .lk-overlay .cl-win { position: relative; }
+
+/* Loop: which bars play (Licks, Fingerpicking, Strumming) */
+.lk-onbars { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.lk-onlbl { font: 700 10.5px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-right: 3px; }
+.lk-onb { min-width: 24px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--muted); font: 700 12px system-ui, sans-serif; cursor: pointer; }
+.lk-onb:hover { border-color: var(--focus); color: var(--text); }
+.lk-onb.on { background: color-mix(in srgb, #1e9e4a 14%, var(--paper)); border-color: #1e9e4a; color: #157a37; }
+html[data-theme="dark"] .lk-onb.on { color: #6fdc96; }
+.lk-onb.lk-onall { margin-left: 3px; font-weight: 600; color: var(--focus); }
+.lkm.off, .ugb.off { opacity: .42; }
+.lkm.off:hover, .ugb.off:hover { opacity: .7; }
+
+/* Volume (every player) */
+.vol-ctl { display: inline-flex; align-items: center; gap: 5px; height: 30px; flex: none; }
+.vol-ic { display: inline-flex; width: 22px; height: 22px; cursor: pointer; color: var(--muted); border-radius: 5px; }
+.vol-ic:hover { color: var(--text); background: var(--hover); }
+.vol-ic svg { width: 20px; height: 20px; margin: 1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.vol-ic svg .fill { fill: currentColor; stroke: none; }
+.vol-ctl input[type=range] { width: 86px; accent-color: var(--focus); cursor: pointer; margin: 0; }
+.cf-acts .vol-ctl { margin-left: auto; }
+
+/* Library and Practice windows: a row of icons after the name (Library · Practice) */
+.wn-icons { gap: 6px; }
+.wn-igroup { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.wn-ilbl { font: 700 9.5px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 5px 0 6px; }
+.wn-isep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+.wn-ib { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+.wn-ib svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.wn-ib svg .fill { fill: currentColor; stroke: none; }
+.wn-ib:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.wn-ib.here { background: var(--paper); color: var(--focus); box-shadow: 0 0 0 1px color-mix(in srgb, var(--focus) 45%, var(--border)); cursor: default; opacity: 1; }
+/* the close button: always at the far right of the title row */
+.cl-head > .cl-close, .mt-head > .sec-x { margin-left: auto; }
+.cl-head > .wn-nav + .cl-close { margin-left: auto; }
+.cf-win .fd-body > .cf-main, .cf-win .fd-body > .cf-help { flex: none; }
+.cf-win .fd-body { overflow-y: auto; }
+.mt-head:has(> .wn-nav) { justify-content: flex-start; }
+.mt-head > .wn-nav { margin-left: 12px !important; margin-right: 0; }
+.mt-head:has(> .wn-nav) > :not(.sec-x) { margin-left: 0; }
+.mt-head:has(> .wn-nav) > .wn-nav { margin-left: 12px !important; }
+.mt-head:has(> .wn-nav) > .tn-now { order: 3; margin-left: 10px; }
+.mt-head:has(> .wn-nav) > .sec-x { order: 4; margin-left: auto; }
+
+/* ===== Tabs: clean like printed tab: solid lines, bigger (A− / A+), the time signature, a guide line ===== */
+.tb-overlay .tb-grid { --tbz: 1.25; --tbcell: calc(20px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-cell { width: calc(16px * var(--tbz)); height: var(--tbcell); font-size: calc(11.5px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-labels .tb-label { width: calc(16px * var(--tbz)); font-size: calc(10.5px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-bar .tb-cell { width: calc(8px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-tickcell { height: calc(16px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-tick { height: calc(12px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-chname { font-size: calc(12px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-chname.auto { color: color-mix(in srgb, var(--text) 62%, transparent); font-weight: 600; }
+/* solid string lines */
+.tb-overlay .tb-grid.solid .tb-col:not(.tb-bar) .tb-cell:not(.tb-chordcell):not(.tb-tickcell):not(.tb-label) {
+  background: linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell:not(.tb-chordcell):not(.tb-tickcell) {
+  background: linear-gradient(var(--text), var(--text)) center / 1.5px 100% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+.tb-overlay .tb-grid.solid.no-bars .tb-bar:not(.last) .tb-cell:not(.tb-chordcell):not(.tb-tickcell) {
+  background: linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+.tb-overlay .tb-grid.solid .tb-cell > span { font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; font-weight: 700; }
+/* the time signature at the start */
+.tb-timesig { flex: none; }
+.tb-tswrap { position: relative; display: flex; flex-direction: column; }
+.tb-overlay .tb-grid .tb-tsline { width: calc(22px * var(--tbz)); cursor: default; }
+.tb-tsbox { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: .9; pointer-events: none; }
+.tb-tsbox b { font: 900 calc(19px * var(--tbz)) Georgia, 'Times New Roman', serif; color: var(--text); background: var(--chrome); padding: 0 1px; }
+.tb-overlay .tb-grid.solid .tb-tsline { background: linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+/* a light guide line down the step you point at */
+.tb-overlay .tb-grid .tb-col:not(.tb-bar):not(.tb-labels):not(.tb-timesig) { position: relative; }
+.tb-overlay .tb-grid .tb-col:not(.tb-bar):not(.tb-labels):not(.tb-timesig):hover::before {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--focus) 30%, transparent); border-radius: 1px; pointer-events: none; z-index: 0; }
+.tb-overlay .tb-grid .tb-cell > span, .tb-overlay .tb-grid .tb-chname { position: relative; z-index: 1; }
+/* A− 125% A+ */
+.tb-zoom { display: inline-flex; align-items: center; gap: 2px; }
+.tb-zbtn { padding: 0 7px !important; font-weight: 700; }
+.tb-zbtn.big { font-size: 14px; }
+.tb-zoomv { min-width: 40px; text-align: center; font: 600 11.5px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
+/* bar lines: only from the top string to the bottom one */
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell.s-top:not(.tb-chordcell):not(.tb-tickcell) {
+  background: linear-gradient(var(--text), var(--text)) center bottom / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell.s-bot:not(.tb-chordcell):not(.tb-tickcell) {
+  background: linear-gradient(var(--text), var(--text)) center top / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+/* stems from under the tab up to the note (Ticks on) */
+.tb-overlay .tb-grid .tb-tick { display: none; }
+.tb-overlay .tb-grid .tb-stem { position: absolute; left: 50%; width: calc(1.4px * var(--tbz)); transform: translateX(-50%); background: var(--text); border-radius: 1px; pointer-events: none; z-index: 1;
+  top: calc(var(--tbcell) * (var(--lo) + 1.5) + var(--tbcell) * 0.36); bottom: calc(3px * var(--tbz)); }
+.tb-overlay .tb-grid.no-ticks .tb-stem { display: none; }
+/* Licks, Fingerpicking: the same solid string lines */
+.lk-overlay .lkm-col:not(.lkm-labels):not(.lkm-barcol) .lkm-cell:not(.lkm-fing):not(.lkm-label) { background: linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
+.lk-overlay .lkm-cell > span { font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; }
+/* the strings stop at the bar line */
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell:not(.tb-chordcell):not(.tb-tickcell):not(.s-top):not(.s-bot) { background: linear-gradient(var(--text), var(--text)) center / 1.5px 100% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell.s-top:not(.tb-chordcell):not(.tb-tickcell) { background: linear-gradient(var(--text), var(--text)) center bottom / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+.tb-overlay .tb-grid.solid .tb-bar .tb-cell.s-bot:not(.tb-chordcell):not(.tb-tickcell) { background: linear-gradient(var(--text), var(--text)) center top / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+/* Tabs: − + steps and the add-bar buttons on each bar's header */
+.tb-overlay .lkm-head .lkm-tb { font: 800 14px system-ui, sans-serif; width: 22px; }
+.tb-overlay .lkm-hsep { width: 1px; height: 14px; background: var(--border); margin: 0 2px; flex: none; }
+/* tab to look at (Scales …): the same look as the Tabs editor, no card chrome */
+.tb-view .tb-grid { padding: 0; }
+.tb-view .tb-cards { display: flex; flex-wrap: wrap; gap: 0; }
+.tb-view .tb-rocard { border: 0; background: none; box-shadow: none; padding: 0; }
+.tb-view .tb-rocard .lkm-grid { padding: 0; display: flex; }
+.tb-view .tb-rocard + .tb-rocard .tb-labels { display: none; }
+.tb-view .tb-cell { cursor: default; }
+.tb-view .tb-cell > span { background: var(--chrome); }
+.tb-view .tb-grid .tb-col:hover::before { display: none; }
+/* Licks, Fingerpicking: the same tab look as the Tabs editor (size, numbers, bar line) */
+.lk-overlay .lkm-cell { height: 24px; min-width: 20px; font: 700 14px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; }
+.lk-overlay .lkm-label { font: 600 13px system-ui, sans-serif; color: var(--muted); min-width: 18px; }
+.lk-overlay .lkm-fing { font: 800 12px system-ui, sans-serif; }
+.lk-overlay .lkm-barcol .lkm-cell { min-width: 10px; width: 10px; cursor: default; }
+.lk-overlay .lkm-barcol .lkm-bar { background: linear-gradient(var(--text), var(--text)) center / 1.5px 100% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+.lk-overlay .lkm-barcol .lkm-bar.s-top { background: linear-gradient(var(--text), var(--text)) center bottom / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+.lk-overlay .lkm-barcol .lkm-bar.s-bot { background: linear-gradient(var(--text), var(--text)) center top / 1.5px 50% no-repeat, linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) left center / 50% 1px no-repeat; }
+.lk-overlay .lkm-barcol .lkm-fing { background: none; }
+.lk-overlay .lkm-col.lkm-barcol { pointer-events: none; }
+/* hear your notes: the part playing */
+#editor .fn-playing { background: color-mix(in srgb, #1e9e4a 14%, transparent); border-radius: 4px; box-shadow: -6px 0 0 color-mix(in srgb, #1e9e4a 14%, transparent), 6px 0 0 color-mix(in srgb, #1e9e4a 14%, transparent); }
+#editor .fn-section, #editor .fn-tab, #editor img[alt^="Strum pattern"] { cursor: default; }
+/* the note or chord playing in your notes */
+::highlight(fn-play) { background-color: #1e9e4a; color: #fff; }
+/* thinner, lighter stems */
+.tb-overlay .tb-grid .tb-stem { width: 1px; background: color-mix(in srgb, var(--text) 55%, transparent); }
+/* Videos: easier to read */
+#videoMenu .menu-item { color: var(--text); font-weight: 500; }
+html:not([data-theme="dark"]) #videoMenu .menu-item { color: #111; }
+#videoMenu .menu-item .hint { color: color-mix(in srgb, var(--text) 72%, transparent); font-size: 11.5px; }
+#videoMenu .menu-item.selected { background: color-mix(in srgb, var(--focus) 12%, transparent); font-weight: 650; }
+#videoMenu .lp-li-del { color: color-mix(in srgb, var(--text) 70%, transparent); }
+.videos .lp-picker .lp-name { color: var(--text); font-weight: 600; }
+.videos .lp-picker .lp-range { color: color-mix(in srgb, var(--text) 70%, transparent); }
+/* a comment after a label ([Verse 2] softly): like the song's details line */
+.editor .fn-section .fn-seccomment { font-family: inherit; font-weight: 400; letter-spacing: normal; font-size: .92em; color: var(--muted); }
+/* Scales: the tab (up and down) and its player */
+.sc-tabcard { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.sc-tabtop { display: flex; align-items: center; gap: 8px; }
+.sc-tabsec { font: 700 11px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.sc-tabcard .tb-view .tb-grid .tb-col.play { background: color-mix(in srgb, #1e9e4a 14%, transparent); border-radius: 4px; }
+.sc-tabcard .tb-view .tb-grid .tb-col.play .tb-cell:not(.tb-chordcell):not(.tb-tickcell) > span { background: #1e9e4a; color: #fff; border-radius: 4px; }
+/* Let Ring / P.M.: a dashed line over the steps, the name at the start, a hook at the end */
+.tb-overlay .tb-grid { --tbmark: calc(14px * var(--tbz)); }
+.tb-overlay .tb-grid .tb-markcell { height: var(--tbmark); cursor: default; position: relative; overflow: visible; background: none !important; }
+.tb-overlay .tb-grid .tb-markcell.mk { background: linear-gradient(to right, color-mix(in srgb, var(--text) 70%, transparent) 50%, transparent 50%) left 60% / calc(6px * var(--tbz)) 1px repeat-x !important; }
+.tb-overlay .tb-grid .tb-markcell.mk-start { background-position: right 60% !important; background-size: calc(6px * var(--tbz)) 1px !important; }
+.tb-overlay .tb-grid .tb-markcell.mk-end::after { content: ''; position: absolute; right: 2px; top: 60%; width: 1px; height: calc(6px * var(--tbz)); background: color-mix(in srgb, var(--text) 70%, transparent); }
+.tb-overlay .tb-grid .tb-mkname { position: absolute; left: 0; bottom: 30%; font: italic 600 calc(10.5px * var(--tbz)) system-ui, sans-serif; color: var(--text); background: var(--chrome) !important; padding: 0 3px 0 0; white-space: nowrap; z-index: 2; line-height: 1; }
+/* the stems start under the mark row now */
+.tb-overlay .tb-grid .tb-stem { top: calc(var(--tbmark) + var(--tbcell) * (var(--lo) + 1.5) + var(--tbcell) * 0.36); }
+/* Beams: two eighths joined at the bottom */
+.tb-overlay .tb-grid .tb-stem.beam::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(16px * var(--tbz)); height: calc(3px * var(--tbz)); background: color-mix(in srgb, var(--text) 75%, transparent); }
+/* Scales: the note playing, lit up on the fretboard */
+.sc-board circle.sc-on { fill: #1e9e4a !important; stroke: color-mix(in srgb, #1e9e4a 35%, transparent); stroke-width: 6; paint-order: stroke; }
+.sc-tabcard .tb-chname { cursor: pointer; }
+.sc-tabcard .tb-chname { user-select: none; }

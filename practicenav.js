@@ -1,9 +1,10 @@
 /* My YouTube Guitar Companion · Practice ▾ and Tools ▾ on the title rows
  *
- * Every Practice window (Ear Training · Fingerpicking · Licks · Strumming, and Statistics), every Library
- * window (Chords · Scales · Tabs · Strums), the Notebook
- * and every tool window (Metronome · Tuner · Mic Tuner · Note Finder) has two small menus on
- * its title row, Practice ▾ and Tools ▾, to jump straight to another one.
+ * Every Editors window (Chords · Scales · Tabs · Strums) and Practice window (Ear Training ·
+ * Fingerpicking · Licks · Strumming · Statistics) has a row of icons after its name, to jump
+ * straight to another one. The tool windows (Metronome · Pitch Pipe · Mic Tuner · Note Finder ·
+ * Circle of Fifths) have the menus Editors · Practice · Tools instead.
+ * The close button is always at the far right.
  * It also puts the Practice menu (on the menu bar) in that order.
  */
 (() => {
@@ -25,9 +26,9 @@
   ];
   const panel = (key) => () => window.FretPanels && window.FretPanels.show(key);
   const TOOLS = [
-    ['Loops', 'loops', () => { if (window.FretLoops && window.FretLoops.setOpen) window.FretLoops.setOpen(true); const l = $('loops'); if (l) l.scrollIntoView({ block: 'nearest' }); }],
+    ['Looper', 'loops', () => { if (window.FretLoops && window.FretLoops.setOpen) window.FretLoops.setOpen(true); const l = $('loops'); if (l) l.scrollIntoView({ block: 'nearest' }); }],
     ['Metronome', 'metro', panel('metro')],
-    ['Tuner', 'tuner', panel('tuner')],
+    ['Pitch Pipe', 'tuner', panel('tuner')],
     ['Mic Tuner', 'mictuner', panel('mictuner')],
     ['Note Finder', 'notefinder', () => window.FretFinders && window.FretFinders.open()],
   ];
@@ -39,8 +40,8 @@
   };
   const iconFor = (kind, id) => (kind === 'tools' ? (TOOL_ICONS[id] || titleIcon('Note Finder')) : titleIcon(id));
 
-  // ----- A menu bar on the title row: Library · Tools · Practice · Notebook (the menu bar's own menus) -----
-  const BAR = [['Library', 'libraryMenu'], ['Tools', 'toolsMenu'], ['Practice', 'practiceMenu'], ['Notebook', 'notebookMenu']];
+  // ----- A menu bar on the title row: Editors · Practice · Tools (the menu bar's own menus) -----
+  const BAR = [['Editors', 'libraryMenu'], ['Practice', 'practiceMenu'], ['Tools', 'toolsMenu']];
   let pop = null, popBtn = null, leaveNow = null;
   function closePop() { if (pop) { pop.remove(); pop = null; } if (popBtn) { popBtn.classList.remove('open'); popBtn = null; } }
   document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('.wn-btn')) closePop(); }, true);
@@ -90,14 +91,57 @@
     return nav;
   }
 
+  // ----- Editors and Practice windows: one row of icons instead (Editors · Practice), the same style -----
+  // The icons: the same colored ones as everywhere else (the editors' buttons, each window's title)
+  const EDITOR_BTN = { Chords: 'chordEditorBtn', Scales: 'scaleEditorBtn', Tabs: 'tabEditorBtn', Strums: 'strumEditorBtn' };
+  const PRAC_WIN = { 'Ear Training': 'Ear Training', Fingerpicking: 'Fingerpicking', Licks: 'Licks', Strumming: 'Strumming Practice' };
+  function navIcon(name) {
+    if (EDITOR_BTN[name]) { const s = document.querySelector(`#${EDITOR_BTN[name]} svg`); if (s) return s.outerHTML; }
+    if (PRAC_WIN[name]) return titleIcon(PRAC_WIN[name]);
+    if (name === 'Statistics' && window.FretPracticeStats) return window.FretPracticeStats.ICON;
+    return '';
+  }
+  const NAV_ICONS = new Proxy({}, { get: (_, k) => navIcon(k), has: (_, k) => !!(EDITOR_BTN[k] || PRAC_WIN[k] || k === 'Statistics') });
+  const LIB = [
+    ['Chords', () => window.FretChordLib && window.FretChordLib.open()],
+    ['Scales', () => window.FretScales && window.FretScales.open()],
+    ['Tabs', () => window.FretTabs && window.FretTabs.open()],
+    ['Strums', () => window.FretStrums && window.FretStrums.open()],
+  ];
+  const PRAC = PRACTICE.map(([name, , fn]) => [name, fn]).concat([['Statistics', () => window.FretPracticeStats && window.FretPracticeStats.open()]]);
+  function iconNav(here, leave) {
+    const nav = h('span', 'wn-nav wn-icons');
+    const group = (label, list) => {
+      const g = h('span', 'wn-igroup');
+      g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
+      g.appendChild(h('span', 'wn-ilbl', label));
+      list.forEach(([name, fn]) => {
+        const b = h('button', `wn-ib${name === here ? ' here' : ''}`);
+        b.type = 'button';
+        b.innerHTML = NAV_ICONS[name] || '';
+        b.title = name === here ? `${name} (you're here)` : `${label} ▸ ${name}`;
+        b.setAttribute('aria-label', name);
+        if (name === here) { b.setAttribute('aria-current', 'page'); b.disabled = true; }
+        b.addEventListener('mousedown', (e) => e.stopPropagation());
+        b.addEventListener('click', (e) => { e.stopPropagation(); if (leave) leave(); setTimeout(fn, 0); });
+        g.appendChild(b);
+      });
+      return g;
+    };
+    nav.append(group('Editors', LIB), h('span', 'wn-isep'), group('Practice', PRAC));
+    return nav;
+  }
+
   // ----- On each window's title row -----
   function install() {
-    PRACTICE.concat([['Statistics', 'Statistics'], ['Timing Check', 'Strumming Timing'], ['Scale Check', 'Scale Check'], ['Chords', 'Chords'], ['Scales', 'Scales'], ['Tabs', 'Tabs'], ['Strums', 'Strums'], ['Editor', 'Notebook']]).forEach(([name, id]) => {
+    // Editors and Practice windows: the icons
+    PRACTICE.concat([['Statistics', 'Statistics'], ['Statistics', 'Strumming Timing'], ['Statistics', 'Scale Check'], ['Chords', 'Chords'], ['Scales', 'Scales'], ['Tabs', 'Tabs'], ['Strums', 'Strums']]).forEach(([name, id]) => {
       const win = winOf(id);
       const head = win && win.querySelector(':scope > .cl-head');
       if (!head || head.querySelector('.wn-nav')) return;
       head.querySelectorAll('.pr-nav, .ed-nav').forEach((x) => x.remove());
-      head.querySelector('.cl-close').before(navFor(name, () => { const x = win.querySelector('.cl-close'); if (x) x.click(); }));
+      const leave = () => { const x = win.querySelector('.cl-close'); if (x) x.click(); };
+      head.querySelector('.cl-close').before(iconNav(id === 'Statistics' || (name in NAV_ICONS) ? name : '', leave));
     });
     const cf = winOf('Circle of Fifths');
     const cfHead = cf && cf.querySelector(':scope > .cl-head');
@@ -105,7 +149,7 @@
     const nf = winOf('Note Finder');
     const nfHead = nf && nf.querySelector(':scope > .cl-head');
     if (nfHead && !nfHead.querySelector('.wn-nav')) nfHead.querySelector('.cl-close').before(navFor('Note Finder', () => { const x = nf.querySelector('.cl-close'); if (x) x.click(); }));
-    [['metro', 'metro', 'Metronome'], ['tuner', 'tuner', 'Tuner'], ['mictuner', 'mictuner', 'Mic Tuner']].forEach(([elId, key, name]) => {
+    [['metro', 'metro', 'Metronome'], ['tuner', 'tuner', 'Pitch Pipe'], ['mictuner', 'mictuner', 'Mic Tuner']].forEach(([elId, key, name]) => {
       const el = $(elId);
       const head = el && el.querySelector(':scope > .mt-head');
       if (!head || head.querySelector('.wn-nav')) return;
@@ -118,16 +162,27 @@
   setTimeout(install, 0);
   setTimeout(install, 600);
 
+  // ----- Tools on the menu bar: Key Guesser last (after Note Finder and Circle of Fifths, no line) -----
+  const prevTools = E.builders.toolsMenu;
+  E.builders.toolsMenu = (menu) => {
+    if (prevTools) prevTools(menu);
+    const kg = [...menu.children].find((x) => /Key Guesser/.test(x.textContent));
+    if (kg) menu.appendChild(kg);
+    // a line between the timekeeping / tuning tools and the rest
+    const nf = [...menu.children].find((x) => /Note Finder/.test(x.textContent));
+    if (nf && nf.previousElementSibling && nf.previousElementSibling.classList.contains('menu-item')) nf.before(E.sep());
+  };
+
   // ----- Practice on the menu bar, in order -----
   E.builders.practiceMenu = (menu) => {
     menu.textContent = '';
     PRACTICE.forEach(([name, id, openIt]) => {
       const hint = id === 'Fingerpicking' && window.FretPicking ? String(window.FretPicking.PATTERNS.length) : '';
-      menu.appendChild(E.item({ html: `${titleIcon(id).replace(/ class="edicon"/, '')}<span>${name}</span>`, hint, onPick: () => { E.closeMenus(); openIt(); } }));
+      menu.appendChild(E.item({ html: `${titleIcon(id)}<span>${name}</span>`, hint, onPick: () => { E.closeMenus(); openIt(); } }));
     });
     menu.appendChild(E.sep());
     const PS = window.FretPracticeStats;
-    if (PS) menu.appendChild(E.item({ html: `${PS.ICON.replace(/ class="edicon"/, '')}<span>Statistics</span>`, onPick: () => { E.closeMenus(); PS.open(); } }));
+    if (PS) menu.appendChild(E.item({ html: `${PS.ICON}<span>Statistics</span>`, onPick: () => { E.closeMenus(); PS.open(); } }));
   };
 
   // ----- The same action bar at the top left of Chords, Scales, Tabs and Strums -----

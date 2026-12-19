@@ -108,7 +108,7 @@
   }));
   const GROUPS = [...new Set(PATTERNS.map((p) => p.genre))];
 
-  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M3 5h18M3 9.5h18M3 14h18M3 18.5h18" class="ln" stroke-width="1.2"/><circle cx="8" cy="9.5" r="2.3"/><circle cx="16" cy="14" r="2.3"/></svg>';
+  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M3 5h18M3 9.5h18M3 14h18M3 18.5h18" class="ln" stroke-width="1.2"/><circle cx="8" cy="9.5" r="2.3" class="dot root"/><circle cx="16" cy="14" r="2.3" class="dot"/></svg>';
   // How to fingerpick: holding the guitar, the picking hand, and three ways to play
   const SVG_HOME = `<svg viewBox="0 0 220 92" class="fh-pic" role="img" aria-label="Which finger plays which string">
     ${['e', 'B', 'G', 'D', 'A', 'E'].map((n, r) => `<line x1="34" x2="210" y1="${10 + r * 14}" y2="${10 + r * 14}"/><text x="14" y="${14 + r * 14}">${n}</text>`).join('')}
@@ -163,7 +163,7 @@
   // Practice ▸ Fingerpicking (before Licks)
   const prev = E.builders.practiceMenu;
   E.builders.practiceMenu = (menu) => {
-    menu.append(E.item({ html: `${ICON.replace('class="edicon"', '')}<span>Fingerpicking</span>`, hint: `${PATTERNS.length}`, onPick: () => win.open() }));
+    menu.append(E.item({ html: `${ICON}<span>Fingerpicking</span>`, hint: `${PATTERNS.length}`, onPick: () => win.open() }));
     if (prev) prev(menu);
   };
   window.FretPicking = { open: win.open, PATTERNS, TEMPLATES, SHAPES, isLearned: win.isLearned };

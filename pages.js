@@ -295,7 +295,7 @@
     const brk = E.item({ html: `${BREAK_ICON}<span>Insert Page Break</span>`, hint: E.key ? E.key('Enter') : 'Ctrl+Enter', onPick: insertPageBreak });
     const keepItem = E.item({ html: `${KEEP_ICON}<span>Keep Sections Intact</span>`, selected: keep, onPick: () => { keep = !keep; E.store.set({ keepParts: keep }).catch(() => {}); E.closeMenus(); E.toast(keep ? 'Sections won’t be broken up: one that would be split between pages starts on a new page when you print or export.' : 'Sections can now be split between pages.'); } });
     // after "Lines Between Lyrics" (or at the end)
-    const anchor = [...menu.children].find((x) => /Guess the Key/.test(x.textContent)) || [...menu.children].find((x) => /Lyrics Only/.test(x.textContent));
+    const anchor = [...menu.children].find((x) => /Key Guesser/.test(x.textContent)) || [...menu.children].find((x) => /Lyrics Only/.test(x.textContent));
     if (anchor && anchor.nextSibling) { anchor.after(tidyItem, brk, keepItem); } else menu.append(tidyItem, brk, keepItem);
   };
 

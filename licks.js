@@ -627,6 +627,7 @@
     const snd = S();
     if (!snd) return;
     stopPlay();
+    snd.stop();                                    // anything still ringing (a chord played in the notes …)
     snd.setInstrument(opts.sound || 'guitar');
     let passAt = snd.start() + 0.1, pass = 0;
     playing = true;
@@ -1043,6 +1044,7 @@
       rep.append(forever, times);
       row1.appendChild(field('Repeat', rep));
       row1.appendChild(field('Pause', numEl('A pause between times round, in seconds', prac.pause, 0, 10, 0.5, (v) => { prac.pause = v; restart(); }, 'sec')));
+      if (window.FretStrums && window.FretStrums.volumeControl) row1.appendChild(field('Volume', window.FretStrums.volumeControl()));
       row1.appendChild(countEl);
       // speed up, like the loops: start slower and add a little each time round
       const row2 = h('div', 'lk-pracrow lk-ramprow');
@@ -1156,6 +1158,13 @@
     const prac = { ...PRAC_DEFAULTS };
     let setup = null;                        // your instrument, or null: like the song
     let learned = new Set();
+    // which bars the looper plays, for each lick / pattern ({ 'licks|Name': [0, 2] })
+    let barsOn = {};
+    E.store.get(`${cfg.id}BarsOn`).then((r) => {
+      const m = r && r[`${cfg.id}BarsOn`];
+      if (m && typeof m === 'object') barsOn = m;
+      if (work && !edited) { loadOn(); if (!overlay.hidden) drawBars(); }
+    }).catch(() => {});
     E.store.get([cfg.prefsKey, cfg.learnedKey]).then((r) => {
       const p = r && r[cfg.prefsKey];
       if (p) {
@@ -1193,10 +1202,41 @@
         if (labels.length === measures.length) work.labels = labels;
       }
       hist = []; fut = []; edited = false;
+      loadOn();
       sel = { m: 0, k: 0, r: Math.min(sel.r, st.tune.length - 1) };
     }
     const flatCols = () => work.measures.flatMap((ms) => [...ms, { bar: true }]);
-    const lineNow = () => eventsOf(flatCols(), work.open, work.capo);
+    // The looper plays only the bars that are on (the first one to start with); which ones is
+    // remembered for each lick / pattern.
+    function playCols() {
+      const cols = [], at = [];
+      let flat = 0;
+      work.measures.forEach((ms, mi) => {
+        if (work.on[mi]) { ms.forEach((c, k) => { cols.push(c); at.push(flat + k); }); cols.push({ bar: true }); at.push(flat + ms.length); }
+        flat += ms.length + 1;
+      });
+      return { cols, at };
+    }
+    const lineNow = () => {
+      const { cols, at } = playCols();
+      const line = eventsOf(cols, work.open, work.capo);
+      line.events.forEach((e) => { e.col = at[e.col]; e.cols = e.cols.map((i) => at[i]); });
+      return line;
+    };
+    const onKey = () => `${cfg.id}|${seqName()}`;
+    function loadOn() {
+      const saved = barsOn[onKey()];
+      work.on = work.measures.map((_, i) => (Array.isArray(saved) ? saved.includes(i) : i === 0));
+      if (!work.on.some(Boolean)) work.on[0] = true;
+    }
+    function saveOn() {
+      barsOn[onKey()] = work.on.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+      E.store.set({ [`${cfg.id}BarsOn`]: barsOn }).catch(() => {});
+    }
+    function fitOn() {                                   // after undo / redo: same places, at least one on
+      work.on = work.measures.map((_, i) => !!work.on[i]);
+      if (!work.on.some(Boolean)) work.on[0] = true;
+    }
     function asTab() {
       return { name: seqName(), strings: work.strings.slice(), cols: flatCols().map((c) => (c.bar ? { bar: true } : { c: c.c.slice() })) };
     }
@@ -1204,13 +1244,17 @@
     function mutate(fn, keepSel) {
       hist.push(snap()); if (hist.length > 100) hist.shift();
       fut = [];
+      const was = new Map(work.measures.map((m, i) => [m, work.on[i]]));
       fn();
+      work.on = work.measures.map((m) => !!was.get(m));     // the bars keep on / off as they move; new ones are off
+      if (!work.on.some(Boolean)) work.on[0] = true;
+      saveOn();
       edited = true;
       if (!keepSel) clampSel();
       drawBars(); syncEditBtns();
     }
-    function undo() { if (!hist.length) return; fut.push(snap()); work.measures = JSON.parse(hist.pop()); edited = true; clampSel(); drawBars(); syncEditBtns(); }
-    function redo() { if (!fut.length) return; hist.push(snap()); work.measures = JSON.parse(fut.pop()); edited = true; clampSel(); drawBars(); syncEditBtns(); }
+    function undo() { if (!hist.length) return; fut.push(snap()); work.measures = JSON.parse(hist.pop()); fitOn(); edited = true; clampSel(); drawBars(); syncEditBtns(); }
+    function redo() { if (!fut.length) return; hist.push(snap()); work.measures = JSON.parse(fut.pop()); fitOn(); edited = true; clampSel(); drawBars(); syncEditBtns(); }
     function clampSel() {
       const M = work.measures;
       if (!M.length) { sel = { m: 0, k: 0, r: 0 }; return; }
@@ -1304,13 +1348,41 @@
       return l;
     }
     // ----- The bars, shown and edited like the Tabs -----
-    let barsEl = null, symSel = null, undoB = null, redoB = null, restartB = null;
+    let barsEl = null, symSel = null, undoB = null, redoB = null, restartB = null, onBox = null;
     function syncEditBtns() {
       if (undoB) undoB.disabled = !hist.length;
       if (redoB) redoB.disabled = !fut.length;
       if (restartB) restartB.disabled = !edited;
       const note = right.querySelector('.lk-edited');
       if (note) note.hidden = !edited;
+    }
+    function drawOn() {
+      if (!onBox) return;
+      onBox.textContent = '';
+      const lb = h('span', 'lk-onlbl', 'Loop'); lb.title = 'The bars the looper plays: click a number to turn that bar on or off';
+      onBox.appendChild(lb);
+      work.measures.forEach((_, mi) => {
+        const b = h('button', `lk-onb${work.on[mi] ? ' on' : ''}`, String(mi + 1));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(!!work.on[mi]));
+        b.title = work.on[mi] ? `Bar ${mi + 1} plays: click to leave it out` : `Bar ${mi + 1} is left out: click to play it`;
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', () => {
+          if (work.on[mi] && work.on.filter(Boolean).length === 1) { E.toast('At least one bar has to play.'); return; }
+          work.on[mi] = !work.on[mi];
+          saveOn(); drawBars();
+        });
+        onBox.appendChild(b);
+      });
+      if (work.measures.length > 1) {
+        const all = work.on.every(Boolean);
+        const b = h('button', 'lk-onb lk-onall', all ? 'First' : 'All');
+        b.type = 'button';
+        b.title = all ? 'Just the first bar' : 'Play all the bars';
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', () => { work.on = work.measures.map((_, i) => (all ? i === 0 : true)); saveOn(); drawBars(); });
+        onBox.appendChild(b);
+      }
     }
     function fingersFor(col) {
       const f = col.c.map((v, r) => (/\d/.test(v || '') ? fingerOf(r) : '')).filter(Boolean);
@@ -1325,7 +1397,7 @@
       M.forEach((ms, mi) => {
         const base = flat;
         flat += ms.length + 1;                               // (and its bar line)
-        const card = h('div', `lkm${mi === sel.m ? ' cur' : ''}`);
+        const card = h('div', `lkm${mi === sel.m ? ' cur' : ''}${work.on[mi] ? '' : ' off'}`);
         card.draggable = true;
         card.dataset.m = String(mi);
         const head = h('div', 'lkm-head');
@@ -1349,7 +1421,7 @@
           cEl.dataset.i = String(base + k);
           col.c.forEach((v, r) => {
             const on = mi === sel.m && k === sel.k && r === sel.r;
-            const cell = h('span', `lkm-cell${on ? ' sel' : ''}${v && !/\d/.test(v) && v !== 'x' ? ' sym' : ''}`);
+            const cell = h('span', `lkm-cell${on ? ' sel' : ''}${v && !/\d/.test(v) && v !== 'x' ? ' sym' : ''}${r === 0 ? ' s-top' : r === col.c.length - 1 ? ' s-bot' : ''}`);
             if (v) cell.appendChild(h('span', null, v));
             cell.addEventListener('mousedown', (e) => {
               e.preventDefault();
@@ -1364,6 +1436,11 @@
           if (cfg.fingers) { const f = fingersFor(col); const fc = h('span', 'lkm-cell lkm-fing', f); if (f) fc.title = { p: 'Thumb', i: 'Index', m: 'Middle', a: 'Ring' }[f[0]] + (f.length > 1 ? ' and more (pinch)' : ''); cEl.appendChild(fc); }
           g.appendChild(cEl);
         });
+        // the bar line at the end, from the top string to the bottom one (like the Tabs)
+        const barEl = h('div', 'lkm-col lkm-barcol');
+        work.strings.forEach((_, r) => barEl.appendChild(h('span', `lkm-cell lkm-bar${r === 0 ? ' s-top' : r === work.strings.length - 1 ? ' s-bot' : ''}`)));
+        if (cfg.fingers) barEl.appendChild(h('span', 'lkm-cell lkm-fing'));
+        g.appendChild(barEl);
         card.appendChild(g);
         // drag a bar to move it
         card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-lk-bar', String(mi)); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); });
@@ -1396,6 +1473,7 @@
       add.addEventListener('click', () => { addBar(); barsEl.focus(); });
       barsEl.appendChild(add);
       if (hadFocus) barsEl.focus({ preventScroll: true });
+      drawOn();
       drawFret();
     }
     // The fretboard under the tab, turned the same way: a lick shows just the notes playing (or the
@@ -1585,8 +1663,8 @@
       undoB = tb(ICONS.undo, '', 'Undo (Ctrl+Z)', undo);
       redoB = tb(ICONS.redo, '', 'Redo (Ctrl+Y)', redo);
       tools.appendChild(h('span', 'lk-tsep'));
-      tb('', '+ Step', 'Add a step after the selected one (+)', addStep);
       tb('', '− Step', 'Remove the selected step (−)', removeStep);
+      tb('', '+ Step', 'Add a step after the selected one (+)', addStep);
       symSel = h('select', 'cl-select lk-symsel');
       symSel.title = 'Put a symbol in the selected spot';
       symSel.appendChild(h('option', null, 'Symbol…'));
@@ -1595,15 +1673,13 @@
       tools.appendChild(symSel);
       tools.appendChild(h('span', 'lk-tsep'));
       tb('', '+ Bar', 'Add an empty bar at the end', addBar);
+      tools.appendChild(h('span', 'lk-tsep'));
+      // Loop: which bars play (click a number to turn that bar on or off)
+      onBox = h('div', 'lk-onbars');
+      tools.appendChild(onBox);
       tools.appendChild(h('span', 'lk-sp'));
       const editedNote = h('span', 'lk-edited', 'Changed'); editedNote.hidden = !edited;
       tools.appendChild(editedNote);
-      restartB = tb(ICONS.restart, 'Start Over', `Back to the ${cfg.noun} as it was (Undo brings your changes back)`, () => {
-        hist.push(snap()); fut = [];
-        const keepHist = hist;
-        rebuild(); hist = keepHist;
-        drawBars(); syncEditBtns();
-      });
       barsBox.appendChild(tools);
       barsEl = h('div', 'lk-bars');
       barsEl.tabIndex = 0;
@@ -1725,7 +1801,7 @@
     return { open, close, isLearned: (name) => learned.has(name), isOpen: () => !overlay.hidden, refreshModes: () => { syncModes(); if (!overlay.hidden) { renderGenres(); renderList(); } }, setMode };
   }
 
-  const LICK_ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M4 5h4v14H4zM10 5h4v14h-4z" class="ln"/><path d="M16 6l3.5-1 3 13.5-3.5 1z" class="ln"/></svg>';
+  const LICK_ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M4 5h4v14H4zM10 5h4v14h-4z" class="ln"/><path d="M16 6l3.5-1 3 13.5-3.5 1z" class="ln"/><circle cx="6" cy="9" r="1.9" class="dot root"/><circle cx="12" cy="14" r="1.9" class="dot"/></svg>';
   // Practice ▸ Licks: the licks, and the scales (from scalelib.js) in one window
   const SCALE_MODE = { label: 'Scales', items: [], groups: [], find: 'Find A Scale', factLabel: 'Notes', pathScore: scaleScore };
   let licksIn = null;
@@ -1770,9 +1846,9 @@
   const prevPractice = E.builders.practiceMenu;
   E.builders.practiceMenu = (menu) => {
     if (prevPractice) prevPractice(menu);
-    menu.append(E.item({ html: `${LICK_ICON.replace('class="edicon"', '')}<span>Licks</span>`, hint: `${LICKS.length}`, onPick: () => win.open() }));
+    menu.append(E.item({ html: `${LICK_ICON}<span>Licks</span>`, hint: `${LICKS.length}`, onPick: () => win.open() }));
   };
 
   window.FretLicks = { open: (o = {}) => { win.open(o); if (o.mode != null) win.setMode(o.mode); }, addScales, LICKS, TECHS, techsOf, read, readOn, shiftFor, timeBeats, lineOf, eventsOf, GENRES, isLearned: win.isLearned };
-  window.FretPracticeLib = { makeWindow, makePlayer, fretboard, pathView, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
+  window.FretPracticeLib = { playLine: play, isPlaying: () => playing, makeWindow, makePlayer, fretboard, pathView, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
 })();

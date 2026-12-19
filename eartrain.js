@@ -1,6 +1,6 @@
 /* My YouTube Guitar Companion · Practice ▸ Ear Training
  *
- * Pick the instrument and how many times each note plays, then press Play: it plays a
+ * Pick the instrument (Guitar, Ukulele, Bass, Pipe Organ or Tone) and how many times each note plays, then press Play: it plays a
  * random note from that instrument (without showing which), over and over until you pick
  * its letter. Right: it shows in green and the next note plays. If the plays run out first,
  * it counts as wrong, shows the answer, and goes on. Pause stops it.
@@ -20,11 +20,12 @@
   const savePrefs = () => E.store.set({ earPrefs4: { ...prefs } }).catch(() => {});
   E.store.get('earPrefs4').then((r) => { if (r && r.earPrefs4) Object.assign(prefs, r.earPrefs4); if (!ov.hidden) renderSetup(); }).catch(() => {});
   // every note each instrument plays (MIDI), open strings to the 15th fret
-  const RANGE = { guitar: [40, 79], ukulele: [60, 84], bass: [28, 58] };
+  const RANGE = { guitar: [40, 79], ukulele: [60, 84], bass: [28, 58], organ: [36, 84], tone: [48, 84] };
   const GAP = 2200;                                  // ms between plays of the same note
 
   // ----- The window -----
-  const ICON = '<svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 10.5 4c-1.3 1.4-2.5 2.2-2.5 4a3 3 0 0 1-5.5 1.6"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0"/></svg>';
+  // (like the other editors' and practices' icons: lines, with a colored note)
+  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M5 10a6 6 0 1 1 10.5 4c-1.3 1.4-2.5 2.2-2.5 4a3 3 0 0 1-5.5 1.6" class="ln"/><path d="M8.5 10.5a2.5 2.5 0 0 1 5 0" class="ln"/><circle cx="18.5" cy="7.5" r="2.1" class="dot root"/><path d="M20.6 7.5V2" class="ln"/></svg>';
   const PLAY = '<svg viewBox="0 0 24 24"><path class="fill" d="M8 5v14l11-7z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24"><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
   const ov = h('div', 'cl-overlay fd-overlay et-overlay');
@@ -63,10 +64,11 @@
     paintPlay();
     playBtn.addEventListener('click', () => (running ? pause() : go()));
     box.append(
-      sel('Instrument', [['guitar', 'Guitar'], ['ukulele', 'Ukulele'], ['bass', 'Bass']], RANGE[prefs.inst] ? prefs.inst : 'guitar', (v) => { prefs.inst = v; savePrefs(); }),
+      sel('Instrument', [['guitar', 'Guitar'], ['ukulele', 'Ukulele'], ['bass', 'Bass'], ['organ', 'Pipe Organ'], ['tone', 'Tone']], RANGE[prefs.inst] ? prefs.inst : 'guitar', (v) => { prefs.inst = v; savePrefs(); }),
       playBtn,
       sel('Plays', [1, 2, 3, 4, 5, 6, 8, 10].map((n) => [n, `${n} time${n > 1 ? 's' : ''}`]), prefs.times, (v) => { prefs.times = +v; savePrefs(); dots(); }, 'How many times each note plays before it shows the answer (and counts it wrong)'),
     );
+    if (window.FretStrums && window.FretStrums.volumeControl) { const w = h('label', 'fd-field'); w.append(h('span', 'fd-lbl', 'Volume'), window.FretStrums.volumeControl()); box.appendChild(w); }
   }
   function paintPlay() {
     if (!playBtn) return;
@@ -107,8 +109,9 @@
   }
   function sounding() {
     const s = sound(); if (!s || target == null) return;
-    s.setInstrument(prefs.inst);
     s.stop();
+    if ((prefs.inst === 'organ' || prefs.inst === 'tone') && s.voice) { s.voice(target, s.start() + 0.05, 0.6, 1.6, prefs.inst); return; }
+    s.setInstrument(prefs.inst);
     s.note(target, s.start() + 0.05, 0.6, 1.8);
   }
   function go() {

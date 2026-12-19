@@ -210,7 +210,7 @@
   const INSTS = [['guitar', 'Guitar'], ['guitar7', 'Guitar 7'], ['ukulele', 'Ukulele']];
   const TIMES = [[2, '2/4'], [3, '3/4'], [4, '4/4'], [6, '6/8'], [12, '12/8']];
   const SONG = { name: 'This Song’s Chords', genre: 'This Song', key: null, song: true };
-  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M7 3v14M3.5 13.5L7 17l3.5-3.5" class="ln"/><path d="M17 21V7M13.5 10.5L17 7l3.5 3.5" class="ln"/></svg>';
+  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M7 3v14M3.5 13.5L7 17l3.5-3.5" class="ln"/><path d="M17 21V7M13.5 10.5L17 7l3.5 3.5" class="ln"/><circle cx="7" cy="20.5" r="2" class="dot root"/><circle cx="17" cy="3.5" r="2" class="dot"/></svg>';
   const EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
   const styleStrum = (genre, beats) => STRUMS.find((s) => s.name === STYLE_STRUM[genre] && s.beats === beats) || STRUMS.find((s) => s.beats === beats) || STRUMS[0];
 
@@ -287,11 +287,34 @@
     });
     work = { bars };
     hist = []; fut = []; edited = false;
+    loadOn();
   }
+  // The looper plays only the bars that are on (the first to start with), remembered for each line
+  let barsOn = {};
+  E.store.get('strumBarsOn').then((r) => { const m = r && r.strumBarsOn; if (m && typeof m === 'object') barsOn = m; if (work && !edited) { loadOn(); if (!overlay.hidden) drawBars(); } }).catch(() => {});
+  const onKey = () => titleOf();
+  function loadOn() {
+    const saved = barsOn[onKey()];
+    work.on = work.bars.map((_, i) => (Array.isArray(saved) ? saved.includes(i) : i === 0));
+    if (!work.on.some(Boolean)) work.on[0] = true;
+  }
+  function saveOn() {
+    barsOn[onKey()] = work.on.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+    E.store.set({ strumBarsOn: barsOn }).catch(() => {});
+  }
+  function fitOn() { work.on = work.bars.map((_, i) => !!work.on[i]); if (!work.on.some(Boolean)) work.on[0] = true; }
   const snap = () => JSON.stringify(work.bars);
-  function mutate(fn) { hist.push(snap()); if (hist.length > 100) hist.shift(); fut = []; fn(); edited = true; drawBars(); syncEditBtns(); }
-  function undo() { if (!hist.length) return; fut.push(snap()); work.bars = JSON.parse(hist.pop()); edited = true; drawBars(); syncEditBtns(); }
-  function redo() { if (!fut.length) return; hist.push(snap()); work.bars = JSON.parse(fut.pop()); edited = true; drawBars(); syncEditBtns(); }
+  function mutate(fn) {
+    hist.push(snap()); if (hist.length > 100) hist.shift(); fut = [];
+    const was = new Map(work.bars.map((b, i) => [b, work.on[i]]));
+    fn();
+    work.on = work.bars.map((b) => !!was.get(b));             // bars keep on / off as they move; new ones are off
+    if (!work.on.some(Boolean)) work.on[0] = true;
+    saveOn();
+    edited = true; drawBars(); syncEditBtns();
+  }
+  function undo() { if (!hist.length) return; fut.push(snap()); work.bars = JSON.parse(hist.pop()); fitOn(); edited = true; drawBars(); syncEditBtns(); }
+  function redo() { if (!fut.length) return; hist.push(snap()); work.bars = JSON.parse(fut.pop()); fitOn(); edited = true; drawBars(); syncEditBtns(); }
   function syncEditBtns() {
     if (undoB) undoB.disabled = !hist.length;
     if (redoB) redoB.disabled = !fut.length;
@@ -304,6 +327,7 @@
     const events = [];
     let at = 0;
     work.bars.forEach((b, m) => {
+      if (!work.on[m]) return;
       b.cells.forEach((v, i) => { if (v) events.push({ beat: at + i / b.sub, len: 1 / b.sub, chord: chordAt(b, i), kind: v, acc: !!b.acc[i], sub: b.sub, at: { m, i } }); });
       at += b.beats;
     });
@@ -338,7 +362,7 @@
     barsEl.textContent = '';
     const B = work.bars;
     B.forEach((b, mi) => {
-      const bar = h('div', 'ugb');
+      const bar = h('div', `ugb${work.on[mi] ? '' : ' off'}`);
       bar.draggable = true;
       const tools = h('div', 'ugb-tools');
       const mb = (icon, title, fn, off) => { const x = h('button', 'ugb-b'); x.type = 'button'; x.innerHTML = icon; x.title = title; x.setAttribute('aria-label', title); x.disabled = !!off; x.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); tools.appendChild(x); };
@@ -397,7 +421,33 @@
     add.title = 'Add a bar at the end (the last chord, with the strum)';
     add.addEventListener('click', addBar);
     barsEl.appendChild(add);
+    drawOn();
     drawCharts();
+  }
+  let onBox = null;
+  function drawOn() {
+    if (!onBox) return;
+    onBox.textContent = '';
+    const lb = h('span', 'lk-onlbl', 'Loop'); lb.title = 'The bars the looper plays: click a number to turn that bar on or off';
+    onBox.appendChild(lb);
+    work.bars.forEach((_, mi) => {
+      const b = h('button', `lk-onb${work.on[mi] ? ' on' : ''}`, String(mi + 1));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(!!work.on[mi]));
+      b.title = work.on[mi] ? `Bar ${mi + 1} plays: click to leave it out` : `Bar ${mi + 1} is left out: click to play it`;
+      b.addEventListener('click', () => {
+        if (work.on[mi] && work.on.filter(Boolean).length === 1) { E.toast('At least one bar has to play.'); return; }
+        work.on[mi] = !work.on[mi]; saveOn(); drawBars();
+      });
+      onBox.appendChild(b);
+    });
+    if (work.bars.length > 1) {
+      const all = work.on.every(Boolean);
+      const b = h('button', 'lk-onb lk-onall', all ? 'First' : 'All');
+      b.type = 'button'; b.title = all ? 'Just the first bar' : 'Play all the bars';
+      b.addEventListener('click', () => { work.on = work.bars.map((_, i) => (all ? i === 0 : true)); saveOn(); drawBars(); });
+      onBox.appendChild(b);
+    }
   }
   function addBar() {
     const last = work.bars[work.bars.length - 1];
@@ -529,8 +579,9 @@
     const top = h('div', 'lk-top');
     top.appendChild(h('div', 'lk-title', titleOf()));
     const s0 = segs[0];
-    if (!s0.prog.song) top.appendChild(learnBox(s0.prog, 'I Learned The Chords'));
-    top.appendChild(learnBox(s0.strum, 'I Learned The Strum'));
+    // I Learned It: the strum (Strums list) or the chords (Chords list)
+    if (mode === 1 && !s0.prog.song) top.appendChild(learnBox(s0.prog, 'I Learned It'));
+    else if (mode === 0) top.appendChild(learnBox(s0.strum, 'I Learned It'));
     head.appendChild(top);
     const facts = h('div', 'lk-facts');
     const fact = (label, v) => { const f = h('span', 'lk-fact'); f.append(h('b', null, label), document.createTextNode(` ${v}`)); facts.appendChild(f); };
@@ -588,10 +639,12 @@
     redoB = tb(ICONS.redo, '', 'Redo', redo);
     tools.appendChild(h('span', 'lk-tsep'));
     tb('', '+ Bar', 'Add a bar at the end', addBar);
+    tools.appendChild(h('span', 'lk-tsep'));
+    onBox = h('div', 'lk-onbars');
+    tools.appendChild(onBox);
     tools.appendChild(h('span', 'lk-sp'));
     const ed = h('span', 'lk-edited', 'Changed'); ed.hidden = !edited;
     tools.appendChild(ed);
-    restartB = tb(ICONS.restart, 'Start Over', 'Back to how it was (Undo brings your changes back)', () => { const keep = hist.concat([snap()]); rebuild(); hist = keep; drawBars(); syncEditBtns(); });
     box.appendChild(tools);
     barsEl = h('div', 'ug-bars');
     barsEl.title = 'Click an arrow to change it (Down → Up → Chuck → Rest), Shift+click to accent it; click a chord to change it; point at a bar for ‹ › copy and delete, or drag it.';
