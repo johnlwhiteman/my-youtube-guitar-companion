@@ -1,4 +1,4 @@
-/* My YouTube Guitar Companion · Practice ▸ Practice Stats
+/* My YouTube Guitar Companion · Practice ▸ Statistics
  *
  * How long you've practiced (each Practice window counts while it's open and the page is
  * in front, up to 2 hours at a time), day by day, with a streak; what you've learned in
@@ -13,12 +13,10 @@
 
   // [id, name, the window's aria-label, learned key, how many there are]
   const KINDS = [
-    ['chords', 'Chords', 'Chords Practice', 'chordPracLearned', () => window.FretChordPractice && window.FretChordPractice.PROGS.length],
     ['ear', 'Ear Training', 'Ear Training', null, null],
     ['picking', 'Fingerpicking', 'Fingerpicking', 'pickLearned', () => window.FretPicking && window.FretPicking.PATTERNS.length],
-    ['licks', 'Licks', 'Licks', 'lickLearned', () => window.FretLicks && window.FretLicks.LICKS.length],
-    ['scales', 'Scales', 'Scales Practice', 'scaleLibLearned', () => window.FretScaleLib && window.FretScaleLib.ITEMS.length],
-    ['strum', 'Strumming', 'Strumming Practice', 'strumPracLearned', () => window.FretStrumPractice && window.FretStrumPractice.STRUMS.length],
+    ['licks', 'Licks & Scales', 'Licks', 'lickLearned', () => window.FretLicks && window.FretLicks.LICKS.length + (window.FretScaleLib ? window.FretScaleLib.ITEMS.length : 0)],
+    ['strum', 'Strumming', 'Strumming Practice', 'strumPracLearned', () => window.FretStrumPractice && window.FretStrumPractice.STRUMS.length + window.FretStrumPractice.PROGS.length],
     ['timing', 'Timing Check', 'Strumming Timing', null, null],
     ['scalecheck', 'Scale Check', 'Scale Check', null, null],
   ];
@@ -67,8 +65,8 @@
   const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" class="ln"/></svg>';
   const ov = h('div', 'cl-overlay ps-overlay');
   ov.hidden = true;
-  ov.innerHTML = `<div class="cl-win ps-win" role="dialog" aria-modal="true" aria-label="Practice Stats">
-    <div class="cl-head"><span class="cl-title">${ICON}Practice · Stats</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  ov.innerHTML = `<div class="cl-win ps-win" role="dialog" aria-modal="true" aria-label="Statistics">
+    <div class="cl-head"><span class="cl-title">${ICON}Statistics</span><button class="icon-btn cl-close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="ps-body"></div>
   </div>`;
   document.body.appendChild(ov);
@@ -91,7 +89,7 @@
     // streak: days in a row (to today, or to yesterday) with at least a minute
     let streak = 0;
     for (let i = 0; ; i++) { const d = new Date(); d.setDate(d.getDate() - i); const s = sumDay(days[dayKey(d)]); if (s >= 60) streak++; else if (i === 0) continue; else break; if (i > 800) break; }
-    const r = await E.store.get(['lickLearned', 'pickLearned', 'chordPracLearned', 'strumPracLearned', 'scaleLibLearned', 'earStats', 'scaleStats']).catch(() => ({}));
+    const r = await E.store.get(['lickLearned', 'pickLearned', 'strumPracLearned', 'earStats', 'scaleStats']).catch(() => ({}));
     body.textContent = '';
     // the top: today, this week, all time, streak
     const tiles = h('div', 'ps-tiles');
@@ -158,7 +156,11 @@
       no.addEventListener('click', render);
       acts.append(h('span', 'ps-ask', 'Reset all practice times to zero? (What you’ve learned and the Ear Training and Scales counts stay.)'), yes, no);
     });
-    acts.append(tc, h('span', 'lk-sp'), rs);
+    const sc2 = h('button', 'cl-btn small', 'Open Scale Check');
+    sc2.type = 'button';
+    sc2.title = 'Play a scale while the microphone checks each note';
+    sc2.addEventListener('click', () => { close(); setTimeout(() => window.FretScalePractice && window.FretScalePractice.open(), 40); });
+    acts.append(tc, sc2, h('span', 'lk-sp'), rs);
     body.appendChild(acts);
   }
   let liveT = 0;

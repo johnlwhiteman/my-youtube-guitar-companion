@@ -576,32 +576,31 @@
     const name = h('input', 'cl-name tb-name');
     name.value = current.name; name.maxLength = 40; name.title = 'Tab Name'; name.setAttribute('aria-label', 'Tab Name');
     name.addEventListener('input', () => { current.name = name.value; changed(); renderList(); });
-    const acts = h('div', 'tb-acts');
-    const act = (cls, title, icon, fn) => { const b = h('button', `cl-act ${cls}`); b.title = title; b.setAttribute('aria-label', title); b.innerHTML = icon; b.addEventListener('click', fn); acts.appendChild(b); return b; };
-    saveBtn = act('save', 'Save', ICON.save, () => saveTab());
-    const delBtn = act('del', 'Delete', ICON.del, () => removeTab(current.id));
-    delBtn.disabled = !tabs.some((x) => x.id === current.id);      // only a saved tab
-    act('new', 'New Tab', ICON.newTab, async () => {
+    const fresh = async () => {
       await keepChanges();
       current = blankTab(); dirty = false; sel = { col: 0, row: 0 }; clearSel();
       renderList(); renderEditor(true);
+    };
+    const saved = tabs.some((x) => x.id === current.id);
+    const empty = !current.cols.some((c) => !c.bar && c.c.some((v) => v));
+    const bar = window.FretLibBar({
+      noun: 'Tab',
+      newTitle: 'Start a new tab (this one keeps its changes)',
+      onNew: fresh,
+      insert: { disabled: empty, title: empty ? 'Write something in the tab first' : 'Put this tab in your notes, where your cursor was', onClick: insertIntoNotes },
+      save: { title: 'Save (Ctrl+S)', fn: () => saveTab() },
+      del: { title: saved ? 'Delete This Tab' : 'Delete: save it first', disabled: !saved, fn: () => removeTab(current.id) },
+      copy: { title: 'Make A Copy Of This Tab', fn: async () => {
+        await keepChanges();
+        const c = JSON.parse(JSON.stringify(current));
+        c.id = newId(); c.name = `${(current.name || 'Tab').slice(0, 34)}-Copy`; c.updated = Date.now();
+        current = c; dirty = true; sel = { col: 0, row: 0 }; clearSel();
+        renderList(); renderEditor(true);
+        E.toast(`Copied: ${c.name} (not saved yet)`);
+      } },
     });
-    const nb = h('button', 'cl-btn small primary tb-newbtn', '+ New Tab');
-    nb.type = 'button'; nb.title = 'Start a new tab (this one keeps its changes)';
-    nb.addEventListener('click', async () => {
-      await keepChanges();
-      current = blankTab(); dirty = false; sel = { col: 0, row: 0 }; clearSel();
-      renderList(); renderEditor(true);
-    });
-    // + New Tab, and under it Insert Into Editor (this tab, at your cursor in the notes)
-    const ib = h('button', 'cl-btn small cl-insed');
-    ib.type = 'button';
-    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
-    ib.disabled = !current.cols.some((c) => !c.bar && c.c.some((v) => v));
-    ib.title = ib.disabled ? 'Write something in the tab first' : 'Put this tab in your notes, where your cursor was';
-    ib.addEventListener('click', insertIntoNotes);
-    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
-    top.append(name, acts, grp);
+    saveBtn = bar.btns.save;
+    top.append(bar, name);
     right.appendChild(top);
 
     // tools for the grid

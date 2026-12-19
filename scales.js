@@ -396,21 +396,28 @@
     flipBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="${look.vertical ? 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4' : 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4'}"/></svg><span>Low ${pretty(low)}: ${where}</span>`;
     flipBtn.title = `Flip the fretboard: the low ${pretty(low)} string on the ${look.vertical ? (look.flip ? 'left' : 'right') : (look.flip ? 'bottom' : 'top')} instead`;
     flipBtn.addEventListener('click', () => { look.flip = !look.flip; saveLook(); show(); });
-    const nb = h('button', 'cl-btn small primary cl-newchord', '+ New Scale');
-    nb.type = 'button';
-    nb.title = 'Make a scale of your own: pick its notes, and it tells you which scale (or mode) they make';
-    nb.disabled = !!ed;
-    nb.addEventListener('click', () => { ed = { id: null, from: null, fromName: '', name: '', iv: new Set([0]), isNew: true, named: false }; show(); });
-    // + New Scale, and under it Insert Into Editor (the scale shown, as a picture, at your cursor)
-    const ib = h('button', 'cl-btn small cl-insed');
-    ib.type = 'button';
-    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
     const cur = findScale(selId);
-    ib.disabled = !!ed || !cur;
-    ib.title = cur && !ed ? `Put ${fullName(cur)} in your notes (a picture of the fretboard), where your cursor was` : 'Pick a scale first';
-    ib.addEventListener('click', () => { const sc = findScale(selId); if (sc) insertImage(sc); });
-    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
-    row.append(h('span', 'cl-lbl', 'Root'), rootSel, posSel, labSel, orient, flipBtn, h('span', 'cl-grow'), grp);
+    const mine = !!cur && isMine(cur.id);
+    const edSave = () => { const b = detail.querySelector('.cl-actions .cl-btn.primary'); if (b) b.click(); };
+    const bar = window.FretLibBar({
+      noun: 'Scale',
+      newTitle: 'Make a scale of your own: pick its notes, and it tells you which scale (or mode) they make',
+      newDisabled: !!ed,
+      onNew: () => { ed = { id: null, from: null, fromName: '', name: '', iv: new Set([0]), isNew: true, named: false }; show(); },
+      insert: { disabled: !!ed || !cur, title: cur && !ed ? `Put ${fullName(cur)} in your notes: as a picture of the fretboard, or as tab` : 'Pick a scale first',
+        choices: [['As A Picture', () => { const sc = findScale(selId); if (sc) insertImage(sc); }], ['As Tab', () => { const sc = findScale(selId); if (sc) insertTab(sc); }]] },
+      save: ed ? { title: 'Save This Scale (Mine)', fn: edSave } : { title: mine ? 'Saved (it is one of yours)' : 'Save: make a copy first, then change it and save', disabled: true, fn: () => {} },
+      del: { title: mine ? 'Delete This Custom Scale' : 'Delete: only your own scales', disabled: !!ed || !mine, fn: async () => {
+        customs = customs.filter((x) => x.id !== cur.id);
+        await persist();
+        E.toast(`Deleted ${cur.name}`);
+        selId = 'minpent';
+        renderResults(); show();
+      } },
+      copy: { title: mine ? 'Edit This Custom Scale' : 'Make A Custom Copy (to change its notes)', disabled: !!ed || !cur, fn: () => openEditor(cur) },
+    });
+    setup.appendChild(bar);
+    row.append(h('span', 'cl-lbl', 'Root'), rootSel, posSel, labSel, orient, flipBtn);
     setup.appendChild(row);
   }
   window.addEventListener('mygc:tuning-changed', () => { if (!overlay.hidden) { renderSetup(); show(); } });
@@ -437,7 +444,6 @@
     if (!s) { selId = 'minpent'; return show(); }
     const head = h('div', 'cl-chordhead sc-head');
     head.appendChild(h('span', 'cl-chordname' + (isMine(s.id) ? ' custom' : ''), fullName(s)));
-    head.appendChild(actions(s));
     detail.appendChild(head);
     const nm = spell(root, s.iv), rpc = pcOf(root);
     detail.appendChild(h('div', 'cl-sub', `Notes: ${s.iv.map((x) => pretty(nm[(rpc + x) % 12])).join(' ')}    Formula: ${degrees(s.iv).join(' ')}`));
@@ -506,28 +512,6 @@
     }
     root = m.root; selId = m.id; pos = keep;
     renderSetup(); renderResults(); show();
-  }
-
-  function actions(s) {
-    const row = h('div', 'cl-acts sc-acts');
-    const btn = (kind, title, fn) => {
-      const b = h('button', `cl-act ${kind}`);
-      b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
-      b.innerHTML = ICON[kind];
-      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
-      row.appendChild(b);
-    };
-    btn('image', 'Insert As Image', () => insertImage(s));
-    btn('tab', 'Insert As Tab', () => insertTab(s));
-    btn('edit', isMine(s.id) ? 'Edit This Custom Scale' : 'Customize (Makes A Custom Copy)', () => openEditor(s));
-    if (isMine(s.id)) btn('del', 'Delete This Custom Scale', async () => {
-      customs = customs.filter((x) => x.id !== s.id);
-      await persist();
-      E.toast(`Deleted ${s.name}`);
-      selId = 'minpent';
-      renderResults(); show();
-    });
-    return row;
   }
 
   // ---------------------------------------------------------------------------

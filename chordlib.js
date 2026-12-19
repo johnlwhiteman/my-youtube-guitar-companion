@@ -254,34 +254,43 @@
     tb.disabled = !!ed;
     tb.addEventListener('click', () => { triadView = true; renderSetup(); showChord(selected); });
     seg.appendChild(tb);
-    const nb = h('button', 'cl-btn small primary cl-newchord', '+ New Chord');
-    nb.type = 'button';
-    nb.title = 'Create A New Chord: place the notes and it names the chord for you (handy to find out what you are playing)';
-    nb.addEventListener('click', () => openEditor('', null, true));
-    // + New Chord, and under it Insert Into Editor (the chord shown, at your cursor in the notes)
-    const ib = h('button', 'cl-btn small cl-insed');
-    ib.type = 'button';
-    ib.innerHTML = `${'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>'}<span>Insert Into Editor</span>`;
     const can = !ed && !!selected && (C.voicings(selected) || []).length > 0;
-    ib.disabled = !can;
-    if (insertAfter) ib.querySelector('span').textContent = `Insert After ${pretty(insertAfter.name)}`;
-    ib.title = !can ? 'Pick a chord first' : insertAfter ? `Put ${pretty(selected)} in your notes right after the ${pretty(insertAfter.name)} you pointed at` : `Put ${pretty(selected)} in your notes, where your cursor was`;
-    ib.addEventListener('click', () => {
-      if (insertAfter) {
-        insertAfter.fn(selected, 0);                // (its usual fingering)
-        replacing = null; insertAfter = null; close();
-        return;
-      }
-      editorEl.focus({ preventScroll: true });
-      const r = caret && editorEl.contains(caret.commonAncestorContainer) ? caret : E.caretRange();
-      const sel = getSelection(); sel.removeAllRanges(); if (r) sel.addRange(r);
-      document.execCommand('insertText', false, `${selected} `);
-      caret = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
-      E.toast(`${pretty(selected)} inserted`);
-      if (once) close();
+    const insTitle = !can ? 'Pick a chord first' : insertAfter ? `Put ${pretty(selected)} in your notes right after the ${pretty(insertAfter.name)} you pointed at` : `Put ${pretty(selected)} in your notes, where your cursor was`;
+    // the shape picked (its card is highlighted): Save / Delete / Copy work on it
+    const list = selected && !triadView ? C.voicings(selected) || [] : [];
+    const vi = list.length ? C.defaultIdx(selected) : -1;
+    const v = vi >= 0 ? list[vi] : null;
+    const edSave = () => { const b = detail.querySelector('.cl-actions .cl-btn.primary'); if (b) b.click(); };
+    const bar = window.FretLibBar({
+      noun: 'Chord',
+      newTitle: 'Create A New Chord: place the notes and it names the chord for you (handy to find out what you are playing)',
+      newDisabled: false,
+      onNew: () => openEditor('', null, true),
+      insert: { label: insertAfter ? `Insert After ${pretty(insertAfter.name)}` : 'Insert Into Editor', disabled: !can, title: insTitle, onClick: () => {
+          if (insertAfter) {
+            insertAfter.fn(selected, 0);                // (its usual fingering)
+            replacing = null; insertAfter = null; close();
+            return;
+          }
+          editorEl.focus({ preventScroll: true });
+          const r = caret && editorEl.contains(caret.commonAncestorContainer) ? caret : E.caretRange();
+          const sel = getSelection(); sel.removeAllRanges(); if (r) sel.addRange(r);
+          document.execCommand('insertText', false, `${selected} `);
+          caret = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+          E.toast(`${pretty(selected)} inserted`);
+          if (once) close();
+      } },
+      save: ed ? { title: 'Save This Chord (Mine)', fn: edSave } : { title: v && v.custom ? 'Saved (it is one of yours)' : 'Save: make a copy first, then change it and save', disabled: true, fn: () => {} },
+      del: { title: v && v.custom ? 'Delete This Custom Chord' : 'Delete: only your own chords', disabled: !!ed || !(v && v.custom), fn: async () => {
+        await C.deleteCustom(v.custom);
+        E.toast(`Deleted custom ${pretty(selected)}`);
+        renderResults();
+        showChord(C.voicings(selected).length ? selected : (C.parseChord(selected) ? selected : null));
+      } },
+      copy: { title: v && v.custom ? 'Edit This Custom Chord' : 'Make A Custom Copy (to change the shape)', disabled: !!ed || !v, fn: () => openEditor(selected, v) },
     });
-    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
-    row.append(lbl, rootSel, seg, h('span', 'cl-grow'), grp);
+    setup.appendChild(bar);
+    row.append(lbl, rootSel, seg);
     setup.appendChild(row);
   }
   // Tuning list for the current instrument (also used by the Scales Editor)
@@ -507,13 +516,6 @@
       row.appendChild(b);
     };
     btn('insert', 'Insert Into The Chords Panel', () => { C.addToToolbox(name, i); E.toast(`${pretty(name)} added to Chords`); });
-    btn('edit', v.custom ? 'Edit This Custom Chord' : 'Customize (Makes A Custom Copy)', () => openEditor(name, v));
-    if (v.custom) btn('del', 'Delete This Custom Chord', async () => {
-      await C.deleteCustom(v.custom);
-      E.toast(`Deleted custom ${pretty(name)}`);
-      renderResults();
-      showChord(C.voicings(name).length ? name : (C.parseChord(name) ? name : null));
-    });
     return row;
   }
 

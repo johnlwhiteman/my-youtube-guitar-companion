@@ -121,8 +121,8 @@
   // ---------------------------------------------------------------------------
   // Settings (yours, for every song)
   // ---------------------------------------------------------------------------
-  const prefs = { letters: false, inst: '', bpm: 90 };
-  E.store.get('strumPrefs2').then((r) => { const p = r && r.strumPrefs2; if (p) { prefs.letters = !!p.letters; prefs.inst = p.inst === 'ukulele' || p.inst === 'guitar' ? p.inst : ''; if (+p.bpm >= 30 && +p.bpm <= 260) prefs.bpm = +p.bpm; } }).catch(() => {});
+  const prefs = { letters: false, inst: '', bpm: 90, view: 'arrows' };
+  E.store.get('strumPrefs2').then((r) => { const p = r && r.strumPrefs2; if (p) { prefs.letters = !!p.letters; prefs.inst = p.inst === 'ukulele' || p.inst === 'guitar' ? p.inst : ''; if (+p.bpm >= 30 && +p.bpm <= 260) prefs.bpm = +p.bpm; if (['arrows', 'score', 'tab'].includes(p.view)) prefs.view = p.view; } }).catch(() => {});
   const savePrefs = () => E.store.set({ strumPrefs2: { ...prefs } }).catch(() => {});
   // guitar or ukulele: what you picked, else the song's instrument (a ukulele song: ukulele)
   const instrument = () => prefs.inst || (C.getInstrument() === 'ukulele' ? 'ukulele' : 'guitar');
@@ -179,7 +179,7 @@
   }
   /** The picture as a PNG for the notes. */
   function png(p) {
-    const { svg, width, height } = picture(p, { letters: prefs.letters });
+    const { svg, width, height } = drawAs(p, { letters: prefs.letters, chord: chordName || keyChord() });
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
@@ -194,6 +194,120 @@
       img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // Other views of the same pattern: music score (rhythm slashes) and tab
+  // ---------------------------------------------------------------------------
+  const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+  function layout(p, stepW) {
+    const left = 50, barGap = 14, perBar = p.beats * p.sub, n = p.cells.length;
+    const xOf = (i) => left + i * stepW + Math.floor(i / perBar) * barGap + stepW / 2;
+    const barX = (b) => xOf(b * perBar) - stepW / 2 - barGap / 2;
+    return { n, perBar, xOf, barX, width: Math.ceil(xOf(n - 1) + stepW / 2 + 14) };
+  }
+  function marks(o, p, opt, L, stepW, height) {
+    for (let i = 0; i < L.n; i++) {
+      const x = L.xOf(i);
+      if (opt.hl && (i === opt.sel || i === opt.now)) o.unshift(`<rect x="${x - stepW / 2 + 2}" y="3" width="${stepW - 4}" height="${height - 6}" rx="7" fill="${i === opt.now ? opt.hlNow || 'rgba(34,163,82,.18)' : opt.hl}"/>`);
+      if (opt.hits) o.push(`<rect class="sr-hit" data-i="${i}" x="${x - stepW / 2}" y="0" width="${stepW}" height="${height}" fill="transparent"/>`);
+    }
+  }
+  // How long one step is: 0 quarter, 1 eighth, 2 sixteenth
+  const flagsOf = (p) => (isEighths(p.beats) ? (p.sub === 1 ? 1 : 2) : (p.sub === 1 ? 0 : p.sub === 2 ? 1 : 2));
+  function scorePicture(p, opt = {}) {
+    const ink = opt.ink || '#1d1d1b', soft = opt.soft || '#8a8a85', red = '#c0392b';
+    const stepW = p.sub === 4 ? 30 : p.sub === 3 ? 34 : 40;
+    const L = layout(p, stepW);
+    const mid = 58, gap = 8, top = mid - 2 * gap, bot = mid + 2 * gap, stemTop = 26;
+    const height = 104, o = [];
+    const txt = (x, y, t, size, weight, fill) => o.push(`<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}" stroke="none">${esc(t)}</text>`);
+    for (let k = -2; k <= 2; k++) o.push(`<line x1="8" y1="${mid + k * gap}" x2="${L.width - 6}" y2="${mid + k * gap}" stroke="${soft}" stroke-width="1"/>`);
+    const [tt, tb] = timeName(p.beats).split('/');
+    txt(28, mid - 1, tt, 19, 800, ink); txt(28, mid + 15, tb, 19, 800, ink);
+    for (let b = 1; b <= p.bars; b++) { const x = b === p.bars ? L.width - 6 : L.barX(b); o.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bot}" stroke="${ink}" stroke-width="${b === p.bars ? 2.4 : 1.3}"/>`); }
+    const fl = flagsOf(p);
+    const group = isEighths(p.beats) ? 3 * p.sub : p.sub;      // beamed together: one beat (a dotted quarter in 6/8)
+    const sx = (i) => L.xOf(i) + 5;                            // the stem, right of the head
+    for (let i = 0; i < L.n; i++) {
+      const x = L.xOf(i), v = p.cells[i];
+      if (!v) {
+        // rests
+        if (fl === 0) o.push(`<path d="M${x - 2} ${mid - 12}l5 6-5 5 5 6c-4-1-7 1-3 5" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`);
+        else {
+          for (let f = 0; f < fl; f++) { const y = mid - 6 + f * 7; o.push(`<circle cx="${x - 3}" cy="${y}" r="2.4" fill="${ink}"/><path d="M${x - 3} ${y + 1.5}Q${x + 1} ${y + 2} ${x + 4} ${y - 3}" fill="none" stroke="${ink}" stroke-width="1.6"/>`); }
+          o.push(`<line x1="${x + 4}" y1="${mid - 9}" x2="${x - 2 - fl}" y2="${mid + 10 + (fl - 1) * 6}" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>`);
+        }
+        if (opt.hits) o.push(`<circle cx="${x}" cy="${mid + 30}" r="1.8" fill="${soft}" opacity=".5"/>`);
+        continue;
+      }
+      // the head: a slash for a strum, an x for a mute
+      if (v === 'X') o.push(`<path d="M${x - 5} ${mid - 5}L${x + 5} ${mid + 5}M${x + 5} ${mid - 5}L${x - 5} ${mid + 5}" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>`);
+      else o.push(`<path d="M${x - 7} ${mid + 4}L${x + 1} ${mid - 6}L${x + 7} ${mid - 6}L${x - 1} ${mid + 4}z" fill="${ink}"/>`);
+      o.push(`<line x1="${sx(i)}" y1="${mid - 4}" x2="${sx(i)}" y2="${stemTop}" stroke="${ink}" stroke-width="1.5"/>`);
+      // down-stroke ⊓ and up-stroke V above
+      if (v === 'D') o.push(`<path d="M${x - 5} 18V9H${x + 5}V18" fill="none" stroke="${ink}" stroke-width="2.2"/>`);
+      else if (v === 'U') o.push(`<path d="M${x - 5} 8L${x} 19L${x + 5} 8" fill="none" stroke="${ink}" stroke-width="2"/>`);
+      if (p.acc[i]) txt(x, bot + 20, '>', 16, 800, red);
+    }
+    // beams within a beat, else flags
+    if (fl) {
+      for (let g = 0; g < L.n; g += group) {
+        let run = [];
+        const flush = () => {
+          if (run.length === 1) {
+            const i = run[0];
+            for (let f = 0; f < fl; f++) o.push(`<path d="M${sx(i)} ${stemTop + f * 6}q8 6 5 16" fill="none" stroke="${ink}" stroke-width="2"/>`);
+          } else if (run.length > 1) {
+            const a = sx(run[0]), b = sx(run[run.length - 1]);
+            for (let f = 0; f < fl; f++) o.push(`<rect x="${a - 0.75}" y="${stemTop + f * 6}" width="${b - a + 1.5}" height="3.6" fill="${ink}"/>`);
+          }
+          run = [];
+        };
+        for (let i = g; i < Math.min(L.n, g + group); i++) { if (p.cells[i]) run.push(i); else flush(); }
+        flush();
+      }
+    }
+    marks(o, p, opt, L, stepW, height);
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.width} ${height}" width="${L.width}" height="${height}">${o.join('')}</svg>`, width: L.width, height };
+  }
+  function tabPicture(p, opt = {}) {
+    const ink = opt.ink || '#1d1d1b', soft = opt.soft || '#8a8a85', red = '#c0392b';
+    const stepW = p.sub === 4 ? 30 : p.sub === 3 ? 34 : 40;
+    const L = layout(p, stepW);
+    const tuning = C.getTuning();
+    const names = C.stringNames(tuning).slice().reverse();         // thinnest on top
+    const chord = opt.chord || keyChord();
+    const vs = C.voicings(chord) || [];
+    const v0 = vs[Math.max(0, C.defaultIdx(chord))] || vs[0];
+    const frets = v0 ? v0.frets.slice().reverse() : names.map(() => -1);
+    const y0 = 34, sp = 13, height = y0 + (names.length - 1) * sp + 16, o = [];
+    const txt = (x, y, t, size, weight, fill, anchor = 'middle') => o.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${anchor === 'middle' ? 'ui-monospace, Menlo, Consolas, monospace' : FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}" stroke="none">${esc(t)}</text>`);
+    names.forEach((nm, k) => { const y = y0 + k * sp; o.push(`<line x1="34" y1="${y}" x2="${L.width - 6}" y2="${y}" stroke="${soft}" stroke-width="1"/>`); txt(20, y + 4, nm, 11, 700, soft); });
+    txt(8, 14, chord, 12, 800, ink, 'start');
+    const yA = y0, yB = y0 + (names.length - 1) * sp;
+    o.push(`<line x1="34" y1="${yA}" x2="34" y2="${yB}" stroke="${ink}" stroke-width="1.5"/>`);
+    for (let b = 1; b <= p.bars; b++) { const x = b === p.bars ? L.width - 6 : L.barX(b); o.push(`<line x1="${x}" y1="${yA}" x2="${x}" y2="${yB}" stroke="${ink}" stroke-width="${b === p.bars ? 2.2 : 1.3}"/>`); }
+    for (let i = 0; i < L.n; i++) {
+      const x = L.xOf(i), v = p.cells[i];
+      if (!v) continue;
+      if (v === 'D' || v === 'U') {
+        const d = v === 'D';
+        o.push(`<path d="M${x} ${d ? 10 : 22}V${d ? 20 : 12}M${x - 4} ${d ? 16 : 16}L${x} ${d ? 22 : 9}L${x + 4} 16" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
+      if (p.acc[i]) txt(x + 10, 18, '>', 12, 800, red, 'start');
+      names.forEach((_, k) => {
+        const f = v === 'X' ? 'x' : frets[k] >= 0 ? String(frets[k]) : '';
+        if (!f) return;
+        const y = y0 + k * sp;
+        o.push(`<rect x="${x - 7}" y="${y - 6}" width="14" height="12" fill="${opt.bg || '#fff'}"/>`);
+        txt(x, y + 4, f, 12, 700, v === 'X' ? soft : ink);
+      });
+    }
+    marks(o, p, opt, L, stepW, height);
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.width} ${height}" width="${L.width}" height="${height}">${o.join('')}</svg>`, width: L.width, height };
+  }
+  // the view you picked: Arrows · Score · Tab
+  function drawAs(p, opt) { return prefs.view === 'score' ? scorePicture(p, opt) : prefs.view === 'tab' ? tabPicture(p, opt) : picture(p, opt); }
 
   // ---------------------------------------------------------------------------
   // Saved patterns (this song's)
@@ -252,6 +366,7 @@
       <div class="cl-body">
         <div class="cl-left">
           <input class="cl-search" type="search" placeholder="Find A Strum" aria-label="Find A Strum" maxlength="40" spellcheck="false">
+          <div class="cl-seg sr-seg2" role="tablist"><button type="button" data-v="all" class="on">All</button><button type="button" data-v="lib">Library</button><button type="button" data-v="mine">Mine</button></div>
           <div class="cl-results sr-list"></div>
         </div>
         <div class="cl-right sr-right"></div>
@@ -283,13 +398,15 @@
     return [...new Set([k, ...songs, ...common])];
   }
 
-  // ----- List -----
+  // ----- List: yours (Mine), then the library of common strums by style (like the Chords) -----
+  let listSeg = 'all';
+  overlay.querySelectorAll('.sr-seg2 button').forEach((b) => b.addEventListener('click', () => { listSeg = b.dataset.v; overlay.querySelectorAll('.sr-seg2 button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }));
+  const library = () => (window.FretStrumPractice && window.FretStrumPractice.STRUMS) || [];
   function renderList() {
     list.textContent = '';
-    search.disabled = !strums.length;
-    if (!strums.length) search.value = '';
     const q = search.value.trim().toLowerCase();
-    const shown = strums.filter((t) => !q || t.name.toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
+    const shown = listSeg === 'lib' ? [] : strums.filter((t) => !q || t.name.toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
+    if (listSeg === 'all' && shown.length) list.appendChild(h('div', 'cl-group', 'Mine'));
     for (const t of shown) {
       const row = h('div', 'tb-item' + (cur && cur.id === t.id ? ' on' : ''));
       const nm = h('button', 'tb-item-name', t.name);
@@ -305,7 +422,25 @@
       row.append(nm, side);
       list.appendChild(row);
     }
-    if (!list.childNodes.length) list.appendChild(h('p', 'cl-none', q ? 'No strums found.' : 'No strums yet.'));
+    if (listSeg !== 'mine') {
+      let g = null;
+      library().filter((p) => !q || `${p.name} ${p.genre} ${p.time}`.toLowerCase().includes(q)).forEach((p) => {
+        if (p.genre !== g) { g = p.genre; list.appendChild(h('div', 'cl-group', g)); }
+        const row = h('div', 'tb-item sr-libitem' + (cur && !isSaved(cur) && cur.fromLib === `${p.genre}|${p.name}` ? ' on' : ''));
+        const nm = h('button', 'tb-item-name');
+        nm.append(h('span', null, p.name), h('span', 'sr-libmeta', `${p.time} · ${p.cells.map((c) => c || '·').join('')}`));
+        nm.title = 'Start a new strum from this one (save it to keep it in Mine)';
+        nm.addEventListener('click', async () => {
+          await keepChanges();
+          edit({ ...blank(), name: p.name, beats: p.beats, sub: p.sub, bars: 1, cells: p.cells.slice(), acc: p.acc.slice() });
+          cur.fromLib = `${p.genre}|${p.name}`;
+          renderList(); renderEditor();
+        });
+        row.appendChild(nm);
+        list.appendChild(row);
+      });
+    }
+    if (!list.childNodes.length) list.appendChild(h('p', 'cl-none', q ? 'No strums found.' : listSeg === 'mine' ? 'No strums yet.' : 'None.'));
   }
   search.addEventListener('input', renderList);
   function rename(row, nm, id) {
@@ -381,23 +516,25 @@
     unsaved.hidden = isSaved(cur) && !dirty;
     unsaved.title = 'Not saved yet: Save keeps it with this song';
     nameWrap.append(name, unsaved);
-    const acts = h('div', 'tb-acts');
-    const act = (cls, title, icon, fn) => { const b = h('button', `cl-act ${cls}`); b.title = title; b.setAttribute('aria-label', title); b.innerHTML = icon; b.addEventListener('click', fn); acts.appendChild(b); return b; };
-    act('save', 'Save (Ctrl+S)', ICON.save, () => saveStrum());
-    act('del', 'Delete', ICON.del, () => removeStrum(cur.id)).disabled = !isSaved(cur);
     const fresh = async () => { await keepChanges(); stop(); cur = blank(); dirty = false; sel = 0; renderList(); renderEditor(true); };
-    act('new', 'New Strum', ICON.newOne, fresh);
-    const nb = h('button', 'cl-btn small primary tb-newbtn', '+ New Strum');
-    nb.type = 'button'; nb.title = 'Start a new strum pattern (this one keeps its changes)';
-    nb.addEventListener('click', fresh);
-    const ib = h('button', 'cl-btn small cl-insed');
-    ib.type = 'button';
-    ib.innerHTML = `${ICON.insed}<span>Insert Into Editor</span>`;
-    ib.disabled = !cur.cells.some((v) => v);
-    ib.title = ib.disabled ? 'Put some strums in first' : 'Put this strum pattern in your notes, where your cursor was';
-    ib.addEventListener('click', insertIntoNotes);
-    const grp = h('div', 'cl-newgroup'); grp.append(nb, ib);
-    top.append(nameWrap, acts, grp);
+    const empty = !cur.cells.some((v) => v);
+    const bar = window.FretLibBar({
+      noun: 'Strum',
+      newTitle: 'Start a new strum pattern (this one keeps its changes)',
+      onNew: fresh,
+      insert: { disabled: empty, title: empty ? 'Put some strums in first' : 'Put this strum pattern in your notes, where your cursor was', onClick: insertIntoNotes },
+      save: { title: 'Save (Ctrl+S)', fn: () => saveStrum() },
+      del: { title: isSaved(cur) ? 'Delete This Strum' : 'Delete: only your saved strums', disabled: !isSaved(cur), fn: () => removeStrum(cur.id) },
+      copy: { title: 'Make A Copy Of This Strum', fn: async () => {
+        await keepChanges(); stop();
+        const c = JSON.parse(JSON.stringify(cur));
+        c.id = newId(); c.name = nextName(); c.updated = Date.now();
+        cur = c; dirty = true; sel = 0;
+        renderList(); renderEditor(true);
+        E.toast(`Copied as ${c.name} (not saved yet)`);
+      } },
+    });
+    top.append(bar, nameWrap);
     right.appendChild(top);
 
     // the strokes: Down · Up · Mute · Rest · Accent, and how it's counted
@@ -418,10 +555,19 @@
     tool('r', 'Rest', 'Rest: no strum (- or Delete)', ICON.rest, () => setCell(sel, ''), !v);
     tool('a', 'Accent', 'Accent: play it harder (>)', ICON.accent, () => toggleAccent(sel), !!(v && cur.acc[sel]));
     tools.appendChild(h('span', 'sr-sep'));
-    // counted as: 1 2 3 4 · 1 & 2 & · 1 e & a
+    // the time (2/4, 3/4, 4/4, 6/8, 12/8) and how short the steps are
+    const timeSel = h('select', 'cl-select sr-sel');
+    timeSel.title = 'Time'; timeSel.setAttribute('aria-label', 'Time');
+    TIMES.forEach(([b, label]) => { const o = h('option', null, label + (b === C.getTimeSig() ? ' (song)' : '')); o.value = String(b); o.selected = b === cur.beats; timeSel.appendChild(o); });
+    timeSel.addEventListener('change', () => {
+      const b = +timeSel.value;
+      const sub = subsFor(b).some(([v]) => v === cur.sub) ? cur.sub : isEighths(b) ? 1 : 2;
+      reshape(cur, b, sub, cur.bars); sel = 0; changed();
+    });
+    const NOTE = { 1: isEighths(cur.beats) ? 'Eighth Notes' : 'Quarter Notes', 2: isEighths(cur.beats) ? 'Sixteenth Notes' : 'Eighth Notes', 4: 'Sixteenth Notes' };
     const subSel = h('select', 'cl-select sr-sel');
-    subSel.title = 'How each beat is counted';
-    subsFor(cur.beats).forEach(([s, label]) => { const o = h('option', null, label); o.value = String(s); o.selected = s === cur.sub; subSel.appendChild(o); });
+    subSel.title = 'How short each step is'; subSel.setAttribute('aria-label', 'Steps');
+    subsFor(cur.beats).forEach(([v]) => { const o = h('option', null, NOTE[v]); o.value = String(v); o.selected = v === cur.sub; subSel.appendChild(o); });
     subSel.addEventListener('change', () => { reshape(cur, cur.beats, +subSel.value, cur.bars); sel = 0; changed(); });
     const barsSel = h('select', 'cl-select sr-sel');
     barsSel.title = 'Bars';
@@ -450,7 +596,16 @@
     lcb.addEventListener('change', () => { prefs.letters = lcb.checked; savePrefs(); renderEditor(); });
     letters.append(lcb, h('span', null, 'D/U Letters'));
     letters.title = 'Show D, U and X under the arrows (in your notes too)';
-    tools.append(subSel, barsSel, pre, letters);
+    // View: Arrows · Score · Tab (the same pattern, drawn another way)
+    const viewSeg = h('div', 'sr-seg sr-viewseg');
+    [['arrows', 'Arrows', 'Arrows over the count'], ['score', 'Score', 'Music score: slashes, ⊓ for down and V for up'], ['tab', 'Tab', 'Tab: the chord on the strings at each strum']].forEach(([id, label, title]) => {
+      const b = h('button', `sr-segbtn${prefs.view === id ? ' on' : ''}`, label);
+      b.type = 'button'; b.title = title;
+      b.addEventListener('click', () => { prefs.view = id; savePrefs(); renderEditor(); });
+      viewSeg.appendChild(b);
+    });
+    letters.hidden = prefs.view !== 'arrows';
+    tools.append(timeSel, subSel, barsSel, pre, h('span', 'sr-sep'), viewSeg, letters);
     right.appendChild(tools);
 
     // the pattern itself
@@ -488,7 +643,7 @@
     chSel.title = 'The chord you hear (the song’s key chord to start)';
     if (!chordName) chordName = keyChord();
     chordChoices().concat(chordChoices().includes(chordName) ? [] : [chordName]).forEach((c, k) => { const o = h('option', null, k === 0 ? `${c} (the key)` : c); o.value = c; o.selected = c === chordName; chSel.appendChild(o); });
-    chSel.addEventListener('change', () => { chordName = chSel.value; });
+    chSel.addEventListener('change', () => { chordName = chSel.value; if (prefs.view === 'tab') drawView(); });
     const bpmBox = h('label', 'sr-bpm');
     const bpm = h('input', 'cl-name sr-bpmin'); bpm.type = 'number'; bpm.min = '40'; bpm.max = '220'; bpm.value = String(prefs.bpm); bpm.title = 'Beats per minute';
     const rng = h('input', 'sr-range'); rng.type = 'range'; rng.min = '40'; rng.max = '220'; rng.value = String(prefs.bpm); rng.title = 'Beats per minute';
@@ -511,8 +666,8 @@
   function drawView(now = -1) {
     if (!viewEl || !cur) return;
     const dark = document.documentElement.dataset.theme === 'dark';
-    const { svg, width, height } = picture(cur, {
-      letters: prefs.letters, sel, now, hits: true,
+    const { svg, width, height } = drawAs(cur, {
+      letters: prefs.letters, sel, now, hits: true, chord: chordName || keyChord(), bg: dark ? '#1f1f1e' : '#ffffff',
       ink: dark ? '#ecebe7' : '#1d1d1b', soft: dark ? '#8d8c87' : '#8a8a85',
       hl: dark ? 'rgba(77,154,255,.18)' : 'rgba(47,128,237,.12)', hlNow: 'rgba(34,163,82,.28)',
     });
@@ -652,7 +807,7 @@
     EDITORS.forEach(([label]) => {
       const win = winOf(label);
       const head = win && win.querySelector(':scope > .cl-head');
-      if (!head || head.querySelector('.ed-nav')) return;
+      if (!head || head.querySelector('.ed-nav') || head.querySelector('.wn-nav')) return;   // (the menu bar is there instead)
       const nav = h('span', 'ed-nav');
       nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Other editors');
       EDITORS.forEach(([other, openIt]) => {

@@ -95,20 +95,69 @@
     T('Block Pluck', 'Folk', '4/4', 2, 'B+3+2+1 - - - A+3+2+1 - - -', ['CGAmF', 'AmFCG', 'EmCGD', 'CmajFmaj']),
     T('Clawhammer-Style Bump', 'Folk', '4/4', 2, 'B - 3+2+1 A B - 3+2+1 A', ['GCDG', 'DABmG', 'ADE7A', 'EAB7E']),
     T('Bass And Treble Pairs', 'Folk', '4/4', 2, 'B 2+1 A 3+2 B 2+1 A 3+2', ['GEmCD', 'CC7FG7', 'Am7D7G', 'EmCGD']),
+    T('Rockabilly Thumb Slap', 'Rockabilly', '4/4', 2, 'B 2+1 X 2+1 A 2+1 X 2+1', ['EAB7E', 'E7A7', 'ADE7A', 'CC7FG7']),
+    T('Rockabilly Swing Pick', 'Rockabilly', '12/8', 3, 'B - 2+1 A - 2+1 B - 2+1 A - 2+1', ['EAB7E', 'E7A7', 'ADE7A', 'GCDG']),
+    T('Folk Pinch And Pluck', 'Folk', '4/4', 2, 'B+1 2 A 3 B+1 2 A 3', ['GEmCD', 'CGAmF', 'DABmG', 'AmFCG']),
   ];
   const progName = (chords) => chords.join('–');
   const PATTERNS = [];
   TEMPLATES.forEach((t) => t.progs.forEach((pk) => {
     const [key, chords] = PROGS[pk];
     const steps = chords.map((c) => t.steps.split(/\s+/).map((tok) => expand(tok, SHAPES[c])).join(' ')).join(' | ');
-    PATTERNS.push({ genre: t.genre, name: `${t.name} · ${progName(chords)}`, key, scale: progName(chords), time: t.time, sub: t.sub, steps, about: '' });
+    PATTERNS.push({ genre: t.genre, name: `${t.name} · ${progName(chords)}`, key, scale: progName(chords), time: t.time, sub: t.sub, steps, chords: chords.slice(), about: '' });
   }));
   const GROUPS = [...new Set(PATTERNS.map((p) => p.genre))];
 
   const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M3 5h18M3 9.5h18M3 14h18M3 18.5h18" class="ln" stroke-width="1.2"/><circle cx="8" cy="9.5" r="2.3"/><circle cx="16" cy="14" r="2.3"/></svg>';
+  // How to fingerpick: holding the guitar, the picking hand, and three ways to play
+  const SVG_HOME = `<svg viewBox="0 0 220 92" class="fh-pic" role="img" aria-label="Which finger plays which string">
+    ${['e', 'B', 'G', 'D', 'A', 'E'].map((n, r) => `<line x1="34" x2="210" y1="${10 + r * 14}" y2="${10 + r * 14}"/><text x="14" y="${14 + r * 14}">${n}</text>`).join('')}
+    ${[['a', 0], ['m', 1], ['i', 2], ['p', 3], ['p', 4], ['p', 5]].map(([f, r]) => `<g class="${f}"><circle cx="${f === 'p' ? 90 : 140}" cy="${10 + r * 14}" r="7"/><text x="${f === 'p' ? 90 : 140}" y="${14 + r * 14}">${f}</text></g>`).join('')}
+  </svg>`;
+  const HELP_HTML = `
+    <p class="fh-lead">Fingerpicking is plucking the strings with your thumb and fingers instead of a pick. The letters come from Spanish: <b>p</b> thumb (pulgar), <b>i</b> index (índice), <b>m</b> middle (medio), <b>a</b> ring (anular). The paw and the fretboard in this window show them as the notes play.</p>
+    <h3>Holding the guitar</h3>
+    <ul>
+      <li>Sit up straight, near the front of the chair, guitar <b>upright</b> and against your body. Don’t tip the top back to look at it: lean your head a little instead.</li>
+      <li>Rest your <b>right forearm</b> on the edge of the body, just in front of the elbow. Your hand should fall over the strings between the soundhole and the bridge without reaching.</li>
+      <li>Keep the neck a little higher than the body, so your left hand isn’t cramped.</li>
+    </ul>
+    <h3>The picking hand</h3>
+    ${SVG_HOME}
+    <ul>
+      <li><b>Home position:</b> the thumb looks after the three bass strings (6, 5, 4), <b>i</b> plays the G string, <b>m</b> the B and <b>a</b> the high e. Most patterns here use that.</li>
+      <li><b>Wrist</b> slightly raised and relaxed, the back of the hand roughly level with the strings. Fingers gently curled, as if holding a ball.</li>
+      <li>Keep the <b>thumb ahead</b> of the fingers (toward the neck), so the thumb and index don’t bump into each other.</li>
+      <li>Pluck with the fingers moving from the big knuckle, <b>up into the palm</b> (not pulling the string out from the guitar). The thumb pushes <b>down and through</b>, moving from its base joint, not the tip.</li>
+      <li>Let the fingers rest lightly on their strings before they play (planting): it keeps you on the right string and steady.</li>
+    </ul>
+    <h3>Three ways to play</h3>
+    <div class="fh-styles">
+      <div class="fh-style"><b>Classical</b>
+        <p>Nylon strings; the guitar on the <b>left leg</b>, raised with a footstool or a support, the neck up at about 45°. The wrist is arched a bit more and nothing touches the top: the hand floats. Players often shape their <b>nails</b> to pluck with nail and flesh together.</p>
+        <p><b>Free stroke</b>: the finger clears the next string. <b>Rest stroke</b>: it plays through and comes to rest on the next string, for a stronger, fuller note (melodies).</p></div>
+      <div class="fh-style"><b>Western (folk, Travis picking)</b>
+        <p>Steel strings; the guitar on the <b>right leg</b>. The <b>thumb</b> keeps a steady bass on the beat, often swapping between two strings (6 and 4, or 5 and 4), while <b>i</b> and <b>m</b> pick out notes in between. Many players use bare fingers, some a thumb pick.</p>
+        <p>Resting the side of the palm lightly by the bridge <b>mutes the bass</b> for a thumpy sound. Some rest the little finger on the top under the high e to steady the hand; that’s fine here.</p></div>
+      <div class="fh-style"><b>Hybrid picking</b>
+        <p>Hold a <b>flat pick</b> between the thumb and index as usual, and pluck the higher strings with <b>m</b> and <b>a</b> (sometimes the little finger too). The pick plays the bass and the notes on the low and middle strings.</p>
+        <p>It’s the sound of <b>country, chicken picking and rockabilly</b> and lets you switch between strumming and picking in one song. Reading these patterns that way: <b>p</b> is the pick (down), <b>i</b> the pick (up) or the middle finger, <b>m</b> middle, <b>a</b> ring.</p></div>
+    </div>
+    <h3>Getting started</h3>
+    <ul>
+      <li>Start <b>slow</b> (the tempo starts at 50 BPM) and get the <b>thumb</b> steady on its own first, then add one finger at a time.</li>
+      <li>Aim for every note the <b>same loudness</b>; then let the thumb be a little softer than the melody.</li>
+      <li>Stay relaxed: if your hand gets tight, stop, shake it out and go slower. <b>Speed Up</b> raises the tempo a little each time round when it feels easy.</li>
+      <li>Follow the <b>Learning Path</b>: it starts with the simplest patterns in each style.</li>
+    </ul>`;
+
   const win = P.makeWindow({
     id: 'picking', title: 'Fingerpicking', icon: ICON, items: PATTERNS, groups: GROUPS, noun: 'pattern', nounPl: 'patterns', find: 'Find A Pattern',
     prefsKey: 'pickPrefs', learnedKey: 'pickLearned', factLabel: 'Chords', keyFromSong: false, fingers: true,
+    seenKey: 'pickSeen',
+    help: { label: 'How To Fingerpick', title: 'How To Fingerpick', html: HELP_HTML },
+    // the path: steadier patterns first; sixteenths, pinches, slaps and barre chords later
+    pathScore: (x) => (x.sub === 4 ? 2 : x.sub === 3 ? 1 : 0) + (x.steps.match(/\+/g) || []).length / 10 + (/X/.test(x.steps) ? 1 : 0) + (/\b(F|Bm)\b/.test(x.scale) ? 1 : 0) + (/7|maj/.test(x.scale) ? 0.4 : 0),
   });
 
   // Practice ▸ Fingerpicking (before Licks)

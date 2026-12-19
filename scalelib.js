@@ -1,6 +1,6 @@
 /* My YouTube Guitar Companion · Practice ▸ Scales
  *
- * Scales to practice in the same window as the Licks (your instrument, tuning and capo,
+ * Scales to practice, in the Licks window (its Scales list) (your instrument, tuning and capo,
  * the bars as cards you can change, the looper, I Learned It, Insert, Save As Tab …).
  * Each scale comes as three exercises (Up And Down, In Thirds, Groups Of Four), two octaves
  * from the root on the low E string, three notes a string (two for pentatonics) so the hand
@@ -49,9 +49,11 @@
 
   // Where each note goes: up from the root on the low E string, at most three notes a
   // string (two for five-note scales) within a stretch of four frets, then the next string.
-  function placeUp(iv) {
+  // pos: the pattern (0: from the root; 1: from the 2nd note of the scale …), on the low E string
+  function placeUp(iv, pos = 0) {
     const up = [];
-    for (let o = 0; o <= 24; o++) if (iv.includes(o % 12)) up.push(ROOT + o);
+    const from = ROOT + iv[pos % iv.length];
+    for (let o = 0; o <= 24; o++) { const p = from + o; if (iv.includes((((p - ROOT) % 12) + 12) % 12)) up.push(p); }
     const per = iv.length <= 5 ? 2 : 3;
     const at = new Map();
     let s = 5, first = null, count = 0;
@@ -81,7 +83,7 @@
   SCALES.forEach(([group, name, iv]) => {
     const { up, at } = placeUp(iv);
     EXERCISES.forEach(([ex, sub, make]) => {
-      ITEMS.push({ genre: group, name: `${name} · ${ex}`, key: 'A', scale: iv.map((x) => DEG[x]).join(' '), time: '4/4', sub, steps: stepsOf(make(up), at, sub), iv, scaleName: name, about: '' });
+      ITEMS.push({ genre: group, name: `${name} · ${ex}`, key: 'A', scale: iv.map((x) => DEG[x]).join(' '), time: '4/4', sub, steps: stepsOf(make(up), at, sub), iv, scaleName: name, ex: EXERCISES.findIndex((e) => e[0] === ex), pos: 0, about: '' });
     });
   });
   const GROUPS = [...new Set(ITEMS.map((x) => x.genre))];
@@ -104,26 +106,14 @@
     return out;
   }
 
-  const ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M3 20h4v-4h4v-4h4V8h4V4h2" class="ln"/></svg>';
-  const win = L.makeWindow({
-    id: 'scaleprac', title: 'Scales', aria: 'Scales Practice', icon: ICON, items: ITEMS, groups: GROUPS, noun: 'scale', nounPl: 'scales', find: 'Find A Scale',
-    prefsKey: 'scaleLibPrefs', learnedKey: 'scaleLibLearned', factLabel: 'Notes', keyFromSong: true, fingers: false,
-    setupExtra: (ctx) => {
-      const first = ctx.seq()[0];
-      if (!first || !first.iv) return null;
-      const fits = licksIn(first.iv);
-      const sel = h('select', 'cl-select lkf-sel');
-      sel.title = `Add a lick whose notes are all in the ${first.scaleName} scale, after it (in the same key)`;
-      const o0 = h('option', null, fits.length ? `Add One After… (${fits.length})` : 'None fit this scale'); o0.value = ''; sel.appendChild(o0);
-      let grp = null, gName = null;
-      fits.forEach((lk, i) => {
-        if (lk.genre !== gName) { grp = h('optgroup'); grp.label = lk.genre; gName = lk.genre; sel.appendChild(grp); }
-        const o = h('option', null, lk.name); o.value = String(i); grp.appendChild(o);
-      });
-      sel.disabled = !fits.length;
-      sel.addEventListener('change', () => { const lk = fits[+sel.value]; sel.value = ''; if (lk) ctx.add(lk); });
-      return L.field('Licks In This Scale', sel, 'lkf-wide');
-    },
-  });
-  window.FretScaleLib = { open: win.open, ITEMS, SCALES, licksIn, ICON };
+  // The same exercise in another pattern (position): a copy of the item with its steps
+  function inPattern(item, pos) {
+    const [, sub, make] = EXERCISES[item.ex];
+    const { up, at } = placeUp(item.iv, pos);
+    return { ...item, pos, sub, steps: stepsOf(make(up), at, sub), base: item.base || item };
+  }
+  const patternNames = (iv) => iv.map((d, i) => `Pattern ${i + 1} (from the ${DEG[d]})`);
+  // in the Licks window (its Scales list)
+  if (window.FretLicks && window.FretLicks.addScales) window.FretLicks.addScales(ITEMS, GROUPS, licksIn);
+  window.FretScaleLib = { open: () => window.FretLicks && window.FretLicks.open({ mode: 1 }), ITEMS, SCALES, licksIn, inPattern, patternNames, DEG };
 })();

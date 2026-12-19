@@ -1,6 +1,7 @@
 /* My YouTube Guitar Companion · Practice ▾ and Tools ▾ on the title rows
  *
- * Every Practice window (Chords · Ear Training · Fingerpicking · Licks · Scales · Strumming)
+ * Every Practice window (Ear Training · Fingerpicking · Licks · Strumming, and Statistics), every Library
+ * window (Chords · Scales · Tabs · Strums), the Notebook
  * and every tool window (Metronome · Tuner · Mic Tuner · Note Finder) has two small menus on
  * its title row, Practice ▾ and Tools ▾, to jump straight to another one.
  * It also puts the Practice menu (on the menu bar) in that order.
@@ -17,11 +18,9 @@
 
   // [name, the window, open it]
   const PRACTICE = [
-    ['Chords', 'Chords Practice', () => window.FretChordPractice && window.FretChordPractice.open()],
     ['Ear Training', 'Ear Training', () => window.FretEarTraining && window.FretEarTraining.open()],
     ['Fingerpicking', 'Fingerpicking', () => window.FretPicking && window.FretPicking.open()],
     ['Licks', 'Licks', () => window.FretLicks && window.FretLicks.open()],
-    ['Scales', 'Scales Practice', () => window.FretScaleLib && window.FretScaleLib.open()],
     ['Strumming', 'Strumming Practice', () => window.FretStrumPractice && window.FretStrumPractice.open()],
   ];
   const panel = (key) => () => window.FretPanels && window.FretPanels.show(key);
@@ -93,13 +92,16 @@
 
   // ----- On each window's title row -----
   function install() {
-    PRACTICE.concat([['Practice Stats', 'Practice Stats'], ['Timing Check', 'Strumming Timing'], ['Scale Check', 'Scale Check']]).forEach(([name, id]) => {
+    PRACTICE.concat([['Statistics', 'Statistics'], ['Timing Check', 'Strumming Timing'], ['Scale Check', 'Scale Check'], ['Chords', 'Chords'], ['Scales', 'Scales'], ['Tabs', 'Tabs'], ['Strums', 'Strums'], ['Editor', 'Notebook']]).forEach(([name, id]) => {
       const win = winOf(id);
       const head = win && win.querySelector(':scope > .cl-head');
       if (!head || head.querySelector('.wn-nav')) return;
       head.querySelectorAll('.pr-nav, .ed-nav').forEach((x) => x.remove());
       head.querySelector('.cl-close').before(navFor(name, () => { const x = win.querySelector('.cl-close'); if (x) x.click(); }));
     });
+    const cf = winOf('Circle of Fifths');
+    const cfHead = cf && cf.querySelector(':scope > .cl-head');
+    if (cfHead && !cfHead.querySelector('.wn-nav')) cfHead.querySelector('.cl-close').before(navFor('Circle of Fifths', () => { const x = cf.querySelector('.cl-close'); if (x) x.click(); }));
     const nf = winOf('Note Finder');
     const nfHead = nf && nf.querySelector(':scope > .cl-head');
     if (nfHead && !nfHead.querySelector('.wn-nav')) nfHead.querySelector('.cl-close').before(navFor('Note Finder', () => { const x = nf.querySelector('.cl-close'); if (x) x.click(); }));
@@ -120,13 +122,63 @@
   E.builders.practiceMenu = (menu) => {
     menu.textContent = '';
     PRACTICE.forEach(([name, id, openIt]) => {
-      const hint = id === 'Licks' && window.FretLicks ? String(window.FretLicks.LICKS.length) : id === 'Fingerpicking' && window.FretPicking ? String(window.FretPicking.PATTERNS.length) : id === 'Scales Practice' && window.FretScaleLib ? String(window.FretScaleLib.ITEMS.length) : '';
+      const hint = id === 'Fingerpicking' && window.FretPicking ? String(window.FretPicking.PATTERNS.length) : '';
       menu.appendChild(E.item({ html: `${titleIcon(id).replace(/ class="edicon"/, '')}<span>${name}</span>`, hint, onPick: () => { E.closeMenus(); openIt(); } }));
     });
     menu.appendChild(E.sep());
     const PS = window.FretPracticeStats;
-    if (PS) menu.appendChild(E.item({ html: `${PS.ICON.replace(/ class="edicon"/, '')}<span>Practice Stats</span>`, onPick: () => { E.closeMenus(); PS.open(); } }));
-    if (window.FretPractice) menu.appendChild(E.item({ html: `${titleIcon('Strumming Timing').replace(/ class="edicon"/, '')}<span>Timing Check</span>`, onPick: () => { E.closeMenus(); window.FretPractice.open(); } }));
-    if (window.FretScalePractice) menu.appendChild(E.item({ html: `${titleIcon('Scale Check').replace(/ class="edicon"/, '')}<span>Scale Check</span>`, onPick: () => { E.closeMenus(); window.FretScalePractice.open(); } }));
+    if (PS) menu.appendChild(E.item({ html: `${PS.ICON.replace(/ class="edicon"/, '')}<span>Statistics</span>`, onPick: () => { E.closeMenus(); PS.open(); } }));
   };
+
+  // ----- The same action bar at the top left of Chords, Scales, Tabs and Strums -----
+  // + New X · Insert Into Editor · Save · Delete · Copy
+  const LB_ICON = {
+    insed: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg>',
+    caret: '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>',
+    save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
+    del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  };
+  let lbPop = null;
+  const lbClose = () => { if (lbPop) { lbPop.remove(); lbPop = null; } };
+  document.addEventListener('pointerdown', (e) => { if (lbPop && !lbPop.contains(e.target)) lbClose(); }, true);
+  // o: { noun, onNew, newTitle, newDisabled, insert: {disabled, title, onClick} or {choices: [[label, fn]]},
+  //      save, del, copy: {disabled, title, fn} }
+  function libBar(o) {
+    const bar = h('div', 'lib-bar');
+    const nb = h('button', 'cl-btn small primary lib-new', `+ New ${o.noun}`);
+    nb.type = 'button'; nb.title = o.newTitle || `New ${o.noun}`; nb.disabled = !!o.newDisabled;
+    nb.addEventListener('click', () => o.onNew());
+    const ins = o.insert || {};
+    const ib = h('button', 'cl-btn small cl-insed lib-ins');
+    ib.type = 'button';
+    ib.innerHTML = `${LB_ICON.insed}<span>${ins.label || 'Insert Into Editor'}</span>${ins.choices ? LB_ICON.caret : ''}`;
+    ib.disabled = !!ins.disabled; ib.title = ins.title || 'Insert Into Editor';
+    ib.addEventListener('click', (e) => {
+      if (!ins.choices) { ins.onClick(); return; }
+      e.stopPropagation();
+      if (lbPop) { lbClose(); return; }
+      lbPop = h('div', 'menu wn-menu lib-pop');
+      ins.choices.forEach(([label, fn]) => lbPop.appendChild(E.item({ html: `<span>${label}</span>`, onPick: () => { lbClose(); fn(); } })));
+      document.body.appendChild(lbPop);
+      const r = ib.getBoundingClientRect();
+      lbPop.style.left = `${r.left}px`; lbPop.style.top = `${r.bottom + 3}px`;
+    });
+    bar.append(nb, ib, h('span', 'lib-sep'));
+    const acts = h('div', 'lib-acts');
+    const btns = {};
+    [['save', 'Save'], ['del', 'Delete'], ['copy', 'Make A Copy']].forEach(([k, def]) => {
+      const c = o[k] || {};
+      const b = h('button', `cl-act ${k}`);
+      b.type = 'button'; b.innerHTML = LB_ICON[k];
+      b.title = c.title || def; b.setAttribute('aria-label', c.title || def);
+      b.disabled = !c.fn || !!c.disabled;
+      if (c.fn) b.addEventListener('click', (e) => { e.stopPropagation(); c.fn(); });
+      acts.appendChild(b); btns[k] = b;
+    });
+    bar.appendChild(acts);
+    bar.btns = btns; bar.newBtn = nb; bar.insBtn = ib;
+    return bar;
+  }
+  window.FretLibBar = libBar;
 })();

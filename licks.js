@@ -259,11 +259,43 @@
     T("Bluegrass", "Banjo Snaps", "D", "major", "4/4", 2, "4:0 3:x 3:2 2:x 2:3 1:x 1:2 1:x | 1:2 2:3 3:2 4:4 4:0 - - -", ["chicken picking"]),
     T("Rock", "Open A Pull-Off Riff", "A", "minor pentatonic", "4/4", 2, "3:2p0 4:2 4:0 3:2p0 4:2 - | 5:0 - 4:2p0 5:2 5:0 - -", ["open-string pull-offs", "legato"]),
     T("Neo-Soul", "Open-String Shimmer", "E", "major", "4/4", 4, "1:7p0 2:9p0 1:5p0 2:7p0 1:4p0 2:5p0 1:2p0 2:4p0", ["open-string pull-offs", "legato"]),
+    // ----- Flatpicking (bluegrass) -----
+    T("Bluegrass", "G Run Variation", "G", "major", "4/4", 2, "2:3 2:0 3:2 3:0 4:0h2 5:2 - | 6:3 - - - - - - -", ["flatpicking", "legato"]),
+    T("Bluegrass", "Fiddle Tune Phrase In G", "G", "major", "4/4", 2, "4:0 4:2 4:4 3:0 3:2 2:0 2:1 2:3 | 2:0 3:2 3:0 4:4 4:2 4:0 5:2 6:3", ["flatpicking"]),
+    T("Bluegrass", "Crosspicked Arpeggio In C", "C", "major", "4/4", 2, "4:2 3:0 2:1 4:2 3:0 2:1 4:2 3:0 | 5:3 3:0 2:1 5:3 3:0 2:1 5:3 3:0", ["flatpicking", "arpeggios"]),
+    T("Bluegrass", "Bluesy Bluegrass Lick", "G", "major with blue notes", "4/4", 2, "3:0 3:2 3:3 3:4 2:3 2:0 3:4 3:2 | 3:0 4:2 4:0 5:2 5:1 5:0 6:3 -", ["flatpicking", "chromatic"]),
+    T("Bluegrass", "Hammer-On Kickoff", "G", "major", "4/4", 2, "4:0h2 3:0 3:0h2 2:0 2:3 2:0 | 3:0 4:2 4:0 5:2 6:3 - - -", ["flatpicking", "legato"]),
+    T("Bluegrass", "Open-String D Run", "D", "major", "4/4", 2, "2:3 2:0 3:2 3:0 4:4 4:2 4:0 5:4 | 5:2 5:0 6:2 - 4:0 - - -", ["flatpicking"]),
+    T("Bluegrass", "Tag Lick In A", "A", "major", "4/4", 2, "3:2 3:4 2:2 2:3 2:5 2:2 3:4 3:2 | 4:2 4:4 3:2 - 5:0 - - -", ["flatpicking", "turnarounds"]),
+    T("Bluegrass", "Waltz Flatpicking Line", "G", "major", "3/4", 2, "3:0 3:2 2:0 2:3 2:0 3:2 | 3:0 4:2 4:0 5:2 6:3 -", ["flatpicking"]),
+    T("Bluegrass", "Banjo-Roll Flatpick", "G", "major", "4/4", 2, "3:0 2:0 1:3 3:0 2:0 1:3 3:0 2:0 | 3:2 2:1 1:0 3:2 2:1 1:0 3:2 2:1", ["flatpicking", "arpeggios"]),
+    T("Bluegrass", "Pentatonic Run Up And Back", "G", "major pentatonic", "4/4", 2, "6:3 5:0 5:2 4:0 4:2 3:0 3:2 2:0 | 2:3 1:0 1:3 1:0 2:3 2:0 3:2 3:0", ["flatpicking"]),
+    T("Bluegrass", "Double-Stop Fiddle Shuffle", "D", "major", "4/4", 2, "3:2+2:3 3:2+2:3 3:4+2:3 3:2+2:3 3:2+2:2 3:2+2:2 3:0+2:2 3:2+2:3 | 4:0+3:2 - 4:4+3:2 - 4:0+3:2 - - -", ["flatpicking", "double stops"]),
+    T("Bluegrass", "Walking G To C Lick", "G", "major", "4/4", 2, "6:3 6:3 5:0 5:2 5:3 - 4:0 4:2 | 5:3 3:0 2:1 3:0 5:3 - - -", ["flatpicking"]),
+    // ----- Rockabilly, and more Folk -----
+    T("Rockabilly", "Rockabilly Sixths Walk-Down", "E", "E major sixths", "4/4", 2, "3:9+1:9 - 3:8+1:8 - 3:7+1:7 - 3:6+1:6 - | 3:4+1:4 - 6:0 - 6:0 - - -", ["double stops", "chromatic"]),
+    T("Rockabilly", "Rockabilly Boogie Riff", "E", "E major", "12/8", 3, "6:0 - 6:4 6:7 - 6:9 6:10 - 6:9 6:7 - 6:4 | 5:0 - 5:4 5:7 - 5:9 5:10 - 5:9 5:7 - 5:4", []),
+    T("Rockabilly", "Open E Pull-Off Shuffle", "E", "E blues", "12/8", 3, "1:3p0 2:0 1:3p0 2:0 2:3p0 3:2 3:0 4:2 - | 6:0 - - - - - - - - - - -", ["open-string pull-offs"]),
+    T("Rockabilly", "Bend Over A Pedal", "E", "E major", "4/4", 2, "2:7b9+1:7 - 2:7b9+1:7 - 2:5 3:6 3:4 - | 4:6 4:4 5:7 - 6:0 - - -", ["bends", "double stops"]),
+    T("Rockabilly", "Chromatic Run Down In E", "E", "E with passing tones", "4/4", 4, "1:5 1:4 1:3 1:2 1:0 2:3 2:2 2:0 3:4 3:3 3:2 3:1 4:2 4:1 4:0 - | 5:2 - 6:0 - - - - - - - - - - - - -", ["chromatic"]),
+    T("Rockabilly", "Slapback Hybrid Lick", "A", "A major", "4/4", 2, "5:0+3:2 - 4:2 3:2 5:0+2:2 - 4:2 3:2 | 5:0+3:2 3:4 2:2 2:5 3:2 - 5:0 -", ["double stops"]),
+    T("Rockabilly", "Rockabilly Turnaround", "E", "E blues", "12/8", 3, "1:0+2:5 - - 1:0+2:4 - - 1:0+2:3 - - 1:0+2:2 - - | 5:2+4:1+3:2+2:0+1:2 - - - - - - - - - - -", ["turnarounds", "chromatic", "double stops"]),
+    T("Rockabilly", "Low-String Twang", "E", "E major", "4/4", 2, "6:0 6:3 6:4 - 5:2 5:4 5:2 - | 6:4 6:3 6:0 - 6:0 - - -", ["chromatic"]),
+    T("Rockabilly", "Double-Stop Stomp", "A", "A major", "4/4", 2, "3:6+2:5 3:6+2:5 3:6+2:5 3:6+2:5 3:5+2:5 3:5+2:5 3:4+2:5 3:4+2:5 | 3:2+2:2 - - - 4:2+3:2 - - -", ["double stops", "chromatic"]),
+    T("Rockabilly", "Hammer-On Twang", "E", "E major", "4/4", 2, "3:0h1 2:0 1:0 3:0h1 2:0 1:0 | 4:0h2 3:1 2:0 - 6:0 - -", ["legato"]),
+    T("Rockabilly", "Train Rhythm Lick", "E", "E major", "4/4", 4, "6:0 6:x 6:0 6:x 6:0 6:x 6:0 6:x 6:3 6:x 6:4 6:x 5:2 - 6:0 -", ["chicken picking"]),
+    T("Rockabilly", "Rockabilly Bend Run", "A", "A major", "4/4", 2, "3:4b6 2:5 3:4b6 2:5 3:2 3:4 2:2 2:5 | 2:2 3:4 3:2 4:4 4:2 - 5:0 -", ["bends"]),
+    T("Folk", "Hammer-On G Lick", "G", "G major", "4/4", 2, "4:0h2 3:0 2:0 2:3 2:0 3:0 4:2 | 5:0h2 4:0 6:3 - - - -", ["legato"]),
+    T("Folk", "Suspended D Flourish", "D", "D major", "4/4", 2, "4:0 3:2 2:3 1:2 1:3 1:2 1:0 1:2 | 4:0 3:2 2:3 1:0h2 - - -", ["legato", "arpeggios"]),
+    T("Folk", "C Walk-Down Bass Line", "C", "C major", "4/4", 2, "5:3 3:0 4:2 3:0 5:2 3:0 4:2 3:0 | 5:0 3:0 4:2 3:0 6:3 3:0 4:0 3:0", ["chromatic"]),
+    T("Folk", "Celtic Hammer Ornament", "D", "D major", "4/4", 2, "3:2h4p2 2:3 3:4 3:2 4:4 4:0 | 4:0 - 3:2 - 4:4 - 4:0 -", ["legato"]),
+    T("Folk", "Folk Ballad Melody In Em", "E", "E minor", "4/4", 2, "1:0 2:3 2:0 3:2 3:0 3:2 2:0 2:3 | 1:0 - 1:2 1:3 1:2 1:0 2:3 -", []),
+    T("Folk", "Pull-Off Hammer Fill In A", "A", "A major", "4/4", 2, "3:2p0 4:2 3:0h2 2:2 3:2 4:2 | 5:0 4:2p0 5:2 5:0 - - -", ["legato", "open-string pull-offs"]),
   ];
 
   const GENRES = [...new Set(LICKS.map((x) => x.genre))];
   // Techniques: named on a lick (T) or found in its steps; you can look for licks by them
-  const TECHS = ['Double Stops', 'Chicken Picking', 'Open-String Pull-Offs', 'Arpeggios', 'Chromatic', 'Legato', 'Bends', 'Slides', 'Vibrato', 'Turnarounds'];
+  const TECHS = ['Flatpicking', 'Double Stops', 'Chicken Picking', 'Open-String Pull-Offs', 'Arpeggios', 'Chromatic', 'Legato', 'Bends', 'Slides', 'Vibrato', 'Turnarounds'];
   function techsOf(lick) {
     if (lick._techs) return lick._techs;
     const t = new Set();
@@ -276,6 +308,7 @@
     if (/[\/\\]\d/.test(st)) t.add('Slides');
     if (/~/.test(st)) t.add('Vibrato');
     if (/turnaround|ending|\btag\b/i.test(nm)) t.add('Turnarounds');
+    if (lick.genre === 'Bluegrass') t.add('Flatpicking');
     if (/arpeggio|sweep|triad/i.test(nm)) t.add('Arpeggios');
     if ((lick.genre === 'Country' && /:x/.test(st)) || /chicken|cluck/i.test(lick.name)) t.add('Chicken Picking');
     // chromatic: three notes in a row a half step apart, the same way
@@ -671,6 +704,7 @@
     redo: SVG('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
     grip: SVG('<circle cx="9" cy="6" r="1.3" class="fill"/><circle cx="15" cy="6" r="1.3" class="fill"/><circle cx="9" cy="12" r="1.3" class="fill"/><circle cx="15" cy="12" r="1.3" class="fill"/><circle cx="9" cy="18" r="1.3" class="fill"/><circle cx="15" cy="18" r="1.3" class="fill"/>'),
     restart: SVG('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/>'),
+    eye: SVG('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   };
   const songOn = () => !!E.getVideo();
   // the tunings for an instrument with that many strings: [{ name, notes, group }]
@@ -698,6 +732,216 @@
   const stringNamesOf = (st) => (C.stringNames ? C.stringNames(st.tune) : st.tune.map((m) => KEYS[m % 12].split('/')[0])).slice().reverse();
   // which finger plucks a string (fingerpicking): the top three strings a m i, the rest the thumb p
   const fingerOf = (r) => ['a', 'm', 'i'][r] || 'p';
+
+  // ----- A fretboard, upright like a chord chart (the low string on the left) -----
+  //  o: { open: [MIDI, high string first], capo, spots: [[row, fret]], root: pitch class }
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  function fretboard(o) {
+    const sv = (tag, attrs, parent) => { const n = document.createElementNS(SVGNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+    const n = o.open.length, capo = o.capo || 0;
+    const frets = o.spots.map(([, f]) => f).filter((f) => f > 0);
+    const lo = frets.length ? Math.min(...frets) : 1, hi = frets.length ? Math.max(...frets) : 4;
+    const start = lo <= 4 ? 1 : lo - 1;
+    const end = Math.min(24, Math.max(hi + 1, start + 4));
+    const gap = n > 6 ? 19 : 22, fh = 26, left = 30, top = 34;
+    const W = left + (n - 1) * gap + 24, H = top + (end - start + 1) * fh + 10;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'fb-svg', role: 'img', style: `width:${W}px;height:${H}px` });
+    const xOf = (r) => left + (n - 1 - r) * gap;
+    const names = C.stringNames ? C.stringNames(o.open.slice().reverse()) : [];
+    // inlays
+    for (let f = start; f <= end; f++) {
+      const y = top + (f - start + 0.5) * fh, mid = left + ((n - 1) * gap) / 2;
+      if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) sv('circle', { cx: mid, cy: y, r: 4.5, class: 'fb-inlay' }, svg);
+      if (f === 12 || f === 24) { sv('circle', { cx: mid - gap, cy: y, r: 4.5, class: 'fb-inlay' }, svg); sv('circle', { cx: mid + gap, cy: y, r: 4.5, class: 'fb-inlay' }, svg); }
+    }
+    // frets, the nut (or the first fret's number), strings and their names
+    for (let k = 0; k <= end - start + 1; k++) sv('line', { x1: left, x2: left + (n - 1) * gap, y1: top + k * fh, y2: top + k * fh, class: k === 0 && start === 1 ? 'fb-nut' : 'fb-fretline' }, svg);
+    if (start > 1) { const t = sv('text', { x: left - 8, y: top + fh / 2 + 4, class: 'fb-num', 'text-anchor': 'end' }, svg); t.textContent = String(start + capo); }
+    for (let r = 0; r < n; r++) {
+      sv('line', { x1: xOf(r), x2: xOf(r), y1: top, y2: top + (end - start + 1) * fh, class: 'fb-string' }, svg);
+      const t = sv('text', { x: xOf(r), y: 12, class: 'fb-name', 'text-anchor': 'middle' }, svg); t.textContent = names[n - 1 - r] || '';
+    }
+    // the notes: blue, the root red (open strings above the nut)
+    o.spots.forEach(([r, f]) => {
+      if (f > 0 && (f < start || f > end)) return;
+      const x = xOf(r), y = f === 0 ? top - 10 : top + (f - start + 0.5) * fh;
+      const pc = (((o.open[r] + capo + f) % 12) + 12) % 12;
+      const g = sv('g', { class: `fb-dot${pc === o.root ? ' root' : ''}`, 'data-rf': `${r}:${f}` }, svg);
+      sv('circle', { cx: x, cy: y, r: f === 0 ? 7 : 9 }, g);
+      const t = sv('text', { x, y: y + 3.2, 'text-anchor': 'middle' }, g); t.textContent = NOTE_NAMES[pc];
+    });
+    const box = document.createElement('div');
+    box.className = 'fb-box';
+    box.appendChild(svg);
+    return box;
+  }
+
+  // ----- A fretboard turned like the tab (the high string on top), left-handed: mirrored -----
+  //  o: { open: [MIDI, high string first], capo, from, to, root, lefty, scale: [[row, fret]] (faint), box: [[row, fret]] (solid) }
+  //  → { el, play(spots) } (play: the notes now; [] or null clears them)
+  const boardLefty = false;
+  function makeBoard(o) {
+    const sv = (tag, attrs, parent) => { const n = document.createElementNS(SVGNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+    const n = o.open.length, capo = o.capo || 0;
+    const from = o.from || 0, to = o.to;
+    const fw = 40, sg = 18, left = 26, top = 10, openW = from === 0 ? 24 : 0;
+    const cols = to - Math.max(1, from) + 1;
+    const W = left + openW + cols * fw + 14, H = top + (n - 1) * sg + 26;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'fbh-svg', role: 'img', preserveAspectRatio: 'xMinYMin meet' });
+    const mir = (x) => (o.lefty ? W - x : x);
+    const start = Math.max(1, from);
+    const nutX = left + openW;
+    const xOf = (f) => mir(f === 0 ? left + openW / 2 : nutX + (f - start + 0.5) * fw);
+    const yOf = (r) => top + r * sg;
+    // inlays, frets, nut, strings, names, fret numbers
+    for (let f = start; f <= to; f++) {
+      const mid = top + ((n - 1) * sg) / 2;
+      if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) sv('circle', { cx: xOf(f), cy: mid, r: 4.5, class: 'fb-inlay' }, svg);
+      if (f === 12 || f === 24) { sv('circle', { cx: xOf(f), cy: mid - sg, r: 4.5, class: 'fb-inlay' }, svg); sv('circle', { cx: xOf(f), cy: mid + sg, r: 4.5, class: 'fb-inlay' }, svg); }
+    }
+    for (let k = 0; k <= cols; k++) { const x = mir(nutX + k * fw); sv('line', { x1: x, x2: x, y1: top, y2: yOf(n - 1), class: k === 0 && from === 0 ? 'fb-nut' : 'fb-fretline' }, svg); }
+    const names = C.stringNames ? C.stringNames(o.open.slice().reverse()) : [];
+    for (let r = 0; r < n; r++) {
+      sv('line', { x1: mir(from === 0 ? left + 4 : nutX), x2: mir(nutX + cols * fw), y1: yOf(r), y2: yOf(r), class: 'fb-string' }, svg);
+      const t = sv('text', { x: mir(10), y: yOf(r) + 3.5, class: 'fb-name', 'text-anchor': 'middle' }, svg); t.textContent = names[n - 1 - r] || '';
+    }
+    for (let f = start; f <= to; f++) if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(f)) { const t = sv('text', { x: xOf(f), y: H - 4, class: 'fb-num', 'text-anchor': 'middle' }, svg); t.textContent = String(f + capo); }
+    const dot = (r, f, cls, parent) => {
+      if (f > 0 && (f < start || f > to)) return;
+      const pc = (((o.open[r] + capo + f) % 12) + 12) % 12;
+      const g = sv('g', { class: `fb-dot ${cls}${pc === o.root ? ' root' : ''}`, 'data-rf': `${r}:${f}` }, parent);
+      sv('circle', { cx: xOf(f), cy: yOf(r), r: 7.6 }, g);
+      const t = sv('text', { x: xOf(f), y: yOf(r) + 3, 'text-anchor': 'middle' }, g); t.textContent = o.labelOf ? o.labelOf(r, f) : NOTE_NAMES[pc];
+      if (o.labelOf) g.classList.add('finger');
+    };
+    const still = sv('g', {}, svg);
+    const boxKeys = new Set((o.box || []).map(([r, f]) => `${r}:${f}`));
+    (o.scale || []).forEach(([r, f]) => { if (!boxKeys.has(`${r}:${f}`)) dot(r, f, 'faint', still); });
+    (o.box || []).forEach(([r, f]) => dot(r, f, '', still));
+    const live = sv('g', {}, svg);
+    const el = document.createElement('div');
+    el.className = 'fbh-box';
+    el.appendChild(svg);
+    return {
+      el,
+      play(spots) {
+        live.textContent = '';
+        still.querySelectorAll('.play').forEach((x) => x.classList.remove('play'));
+        (spots || []).forEach(([r, f]) => { const d = still.querySelector(`.fb-dot[data-rf="${r}:${f}"]`); if (d) d.classList.add('play'); else dot(r, f, 'play', live); });
+      },
+    };
+  }
+
+  // A chord name moved d half steps (flats in flat keys)
+  const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  function moveChord(name, d, toKey) {
+    if (!d) return name;
+    const names = [5, 10, 3, 8, 1].includes(((toKey % 12) + 12) % 12) ? FLATS : SHARPS;
+    const mv = (r) => names[((PC[r] + d) % 12 + 12) % 12];
+    const m = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/.exec(name);
+    if (!m || PC[m[1]] == null) return name;
+    return mv(m[1]) + m[2] + (m[3] ? `/${mv(m[3])}` : '');
+  }
+  // A picking hand, a bit like the cat's paw: fingers with toe beans (p thumb, i index, m middle,
+  // a ring, and the little finger); light(fingers) shows the ones playing
+  function makeHand() {
+    const el = document.createElement('div');
+    el.className = 'hand-box';
+    el.innerHTML = `<svg viewBox="0 0 120 124" class="hand-svg paw" role="img" aria-label="Picking hand">
+      <g class="pw-fur">
+        <ellipse class="hf" data-f="i" cx="37" cy="36" rx="11" ry="19" transform="rotate(-10 37 36)"/>
+        <ellipse class="hf" data-f="m" cx="58" cy="28" rx="11.5" ry="21"/>
+        <ellipse class="hf" data-f="a" cx="79" cy="34" rx="11" ry="19" transform="rotate(10 79 34)"/>
+        <ellipse class="hf hf-pinky" cx="97" cy="50" rx="9" ry="14" transform="rotate(24 97 50)"/>
+        <ellipse class="hf" data-f="p" cx="20" cy="80" rx="10.5" ry="17" transform="rotate(-48 20 80)"/>
+        <path class="hpalm" d="M24 62C24 50 40 46 60 46s39 4 39 18c0 22-9 40-22 48v6H45v-7C32 103 24 84 24 62z"/>
+      </g>
+      <path class="pw-pad" d="M43 92c0-7 5-9 8-13 3-5 5-9 9-9s6 4 9 9c3 4 8 6 8 13 0 6-7 8-17 8s-17-2-17-8z"/>
+      <ellipse class="pw-bean hf-pinky" cx="97" cy="46" rx="4.6" ry="5.4" transform="rotate(24 97 46)"/>
+      <g class="ht" data-f="p"><ellipse cx="14" cy="74" rx="7" ry="8" transform="rotate(-48 14 74)"/><text x="14" y="77.5">p</text></g>
+      <g class="ht" data-f="i"><ellipse cx="36" cy="27" rx="7" ry="8.2"/><text x="36" y="30.5">i</text></g>
+      <g class="ht" data-f="m"><ellipse cx="58" cy="18" rx="7" ry="8.4"/><text x="58" y="21.5">m</text></g>
+      <g class="ht" data-f="a"><ellipse cx="80" cy="25" rx="7" ry="8.2"/><text x="80" y="28.5">a</text></g>
+    </svg>`;
+    return {
+      el,
+      light(fs) {
+        const on = new Set(fs || []);
+        el.querySelectorAll('[data-f]').forEach((n) => n.classList.toggle('on', on.has(n.dataset.f)));
+      },
+    };
+  }
+
+  // ----- A learning path: a style's items from easiest to hardest, in three steps -----
+  //  o: { groups, items, genre, score(x), learned: Set, seen: Set, current(x), onGenre(g), onPick(x), onPlay(x), noun, nounPl }
+  const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+  function pathView(o) {
+    const box = document.createElement('div');
+    box.className = 'lp-path';
+    const meter = (got, n) => { const m = h('span', 'ps-meter lp-meter'); const f = h('span', 'ps-fill'); f.style.width = `${n ? Math.round((got / n) * 100) : 0}%`; m.appendChild(f); return m; };
+    if (!o.groups.includes(o.genre)) {
+      // every style's path, with how far along you are
+      box.appendChild(h('div', 'lp-intro', `Pick a style to follow its path, from the easiest ${o.nounPl} to the hardest.`));
+      o.groups.forEach((g) => {
+        const its = o.items.filter((x) => x.genre === g);
+        const got = its.filter((x) => o.learned.has(x.name)).length;
+        const b = h('button', 'lp-style');
+        b.type = 'button';
+        b.append(h('span', 'lp-sname', g), meter(got, its.length), h('span', 'lp-count', `${got} of ${its.length}`));
+        b.title = `Follow the ${g} path`;
+        b.addEventListener('click', () => o.onGenre(g));
+        box.appendChild(b);
+      });
+      return box;
+    }
+    const its = o.items.filter((x) => x.genre === o.genre).map((x, i) => ({ x, sc: o.score(x), i })).sort((a, b) => a.sc - b.sc || a.i - b.i).map((y) => y.x);
+    const got = its.filter((x) => o.learned.has(x.name)).length;
+    const next = its.find((x) => !o.learned.has(x.name));
+    const head = h('div', 'lp-head');
+    head.append(h('div', 'lp-title', `${o.genre} Path`), h('div', 'lp-sub', `${got} of ${its.length} learned`), meter(got, its.length));
+    if (next) {
+      const nb = h('button', 'cl-btn small primary lp-next');
+      nb.type = 'button';
+      nb.innerHTML = `<span>Next Up: ${next.name.replace(/[<&>]/g, '')}</span>`;
+      nb.title = `Practice the next one you haven’t learned (double-click a step to play it)`;
+      nb.addEventListener('click', () => o.onPick(next));
+      head.appendChild(nb);
+    } else head.appendChild(h('div', 'lp-done', `You’ve learned every ${o.noun} in this path.`));
+    box.appendChild(head);
+    const per = Math.ceil(its.length / 3);
+    its.forEach((x, i) => {
+      if (i % per === 0) box.appendChild(h('div', 'lp-level', `Step ${i / per + 1} · ${LEVELS[Math.min(2, i / per)]}`));
+      const row = h('button', `lp-step${o.current(x) ? ' on' : ''}${o.learned.has(x.name) ? ' done' : ''}${x === next ? ' next' : ''}`);
+      row.type = 'button';
+      row.append(h('span', 'lp-n', o.learned.has(x.name) ? '✓' : String(i + 1)), h('span', 'lp-name', x.name));
+      if (!o.learned.has(x.name) && o.seen && o.seen.has(x.name)) { const ey = h('span', 'lk-seenmark'); ey.innerHTML = ICONS.eye; row.appendChild(ey); }
+      row.title = 'Click: practice it · double-click: play it';
+      row.addEventListener('click', () => o.onPick(x));
+      row.addEventListener('dblclick', (e) => { e.preventDefault(); o.onPlay(x); });
+      box.appendChild(row);
+    });
+    return box;
+  }
+  // How hard a lick is (for the paths): faster notes, harder techniques, more notes, higher up
+  const TECH_WEIGHT = { Flatpicking: 0.6, 'Double Stops': 0.5, 'Chicken Picking': 1.5, 'Open-String Pull-Offs': 1, Arpeggios: 1.3, Chromatic: 0.5, Legato: 1, Bends: 1, Slides: 0.5, Vibrato: 0.3, Turnarounds: 0.5 };
+  function lickScore(x) {
+    if (x._score != null) return x._score;
+    let sc = x.sub === 4 ? 2 : x.sub === 3 ? 1 : 0;
+    techsOf(x).forEach((t) => { sc += TECH_WEIGHT[t] || 0; });
+    if (/sweep/i.test(x.name)) sc += 1.5;
+    try {
+      const ev = read(x).events.filter((e) => e.notes && e.notes.length);
+      sc += ev.length / 14;
+      const fr = [...x.steps.matchAll(/\d:(\d{1,2})/g)].map((m) => +m[1]);
+      if (fr.length && fr.reduce((a, b) => a + b, 0) / fr.length > 11) sc += 0.6;
+    } catch (_) {}
+    x._score = sc;
+    return sc;
+  }
+  const SCALE_EASE = { 'Minor Pentatonic': 0, 'Major Pentatonic': 0.3, Blues: 0.6, 'Major Blues': 0.8, Major: 1, 'Natural Minor': 1, Dorian: 1.6, Mixolydian: 1.6, 'Harmonic Minor': 2, 'Melodic Minor': 2.2, Phrygian: 1.8, Lydian: 1.8, Locrian: 2.4 };
+  const scaleScore = (x) => (SCALE_EASE[x.scaleName] ?? 2.6) + (/Thirds/.test(x.name) ? 1 : /Four/.test(x.name) ? 2 : 0);
 
   // ----- Small controls (shared) -----
   const field = (label, ctl, cls = '') => { const f = h('label', `lkf ${cls}`.trim()); f.append(h('span', 'lkf-l', label), ctl); return f; };
@@ -738,15 +982,18 @@
   // ---------------------------------------------------------------------------
   // The player: Play · Tempo · Repeat · Pause, and Speed Up (Licks, Fingerpicking, Tabs)
   // ---------------------------------------------------------------------------
-  const PRAC_DEFAULTS = { reps: 0, lastReps: 4, bpm: 80, pause: 0, rampOn: false, rampStart: 60, rampStep: 5 };
+  const PRAC_DEFAULTS = { reps: 0, lastReps: 4, bpm: 50, pause: 0, rampOn: false, rampStart: 40, rampStep: 5, v: 2 };   // starting out: slow
   function cleanPrac(p, into) {
     p = p || {};
-    into.bpm = clampN(p.bpm, 30, 240, 80);
+    // (before v2 the start was 80 BPM, speeding up from 60: left as it was, that's now the slow start)
+    const old = p.v !== 2;
+    into.bpm = old && (p.bpm == null || +p.bpm === 80) ? 50 : clampN(p.bpm, 30, 240, 50);
+    into.v = 2;
     into.reps = clampN(p.reps, 0, 99, 0);
     into.lastReps = clampN(p.lastReps, 1, 99, 4);
     into.pause = Math.max(0, Math.min(10, Math.round((+p.pause || 0) * 2) / 2));
     into.rampOn = !!p.rampOn;
-    into.rampStart = clampN(p.rampStart, 30, 240, 60);
+    into.rampStart = old && (p.rampStart == null || +p.rampStart === 60) ? 40 : clampN(p.rampStart, 30, 240, 40);
     into.rampStep = clampN(p.rampStep, 1, 50, 5);
     return into;
   }
@@ -826,8 +1073,12 @@
 
   /** A practice window. cfg: { id, title, icon, items, groups, noun, find, prefsKey, learnedKey, factLabel, keyFromSong, fingers } */
   function makeWindow(cfg) {
-    const ITEMS = cfg.items;
-    const GROUPS = cfg.groups;
+    // modes: lists in one window (Licks: Licks | Scales), each { label, items, groups, techs, techOf, find, factLabel }
+    const MODES = cfg.modes || [{ label: '', items: cfg.items, groups: cfg.groups, techs: cfg.techs, techOf: cfg.techOf, find: cfg.find, factLabel: cfg.factLabel }];
+    let mode = 0;
+    let ITEMS = MODES[0].items;
+    let GROUPS = MODES[0].groups;
+    const anyTechs = MODES.some((m) => m.techs);
     const Noun = cfg.noun[0].toUpperCase() + cfg.noun.slice(1);
     const overlay = h('div', `cl-overlay lk-overlay lk-${cfg.id}`);
     overlay.hidden = true;
@@ -839,29 +1090,67 @@
         </div>
         <div class="cl-body">
           <div class="cl-left lk-left">
-            <input class="cl-search" type="search" placeholder="${cfg.find}" aria-label="${cfg.find}" maxlength="40" spellcheck="false">
-            ${cfg.techs ? '<label class="lk-techrow"><span>Technique</span><select class="cl-select lk-techsel" aria-label="Technique"></select></label>' : ''}
+            ${MODES.length > 1 ? `<div class="cl-seg lk-modes" role="tablist">${MODES.map((m, i) => `<button type="button" data-mode="${i}" class="${i ? '' : 'on'}">${m.label}</button>`).join('')}</div>` : ''}
+            <input class="cl-search" type="search" placeholder="${MODES[0].find || cfg.find}" aria-label="${MODES[0].find || cfg.find}" maxlength="40" spellcheck="false">
+            ${anyTechs ? '<label class="lk-techrow"><span>Technique</span><select class="cl-select lk-techsel" aria-label="Technique"></select></label>' : ''}
             <div class="lk-genres"></div>
+            ${cfg.pathScore || MODES.some((m) => m.pathScore) ? `<button type="button" class="lk-pathbtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 19h4v-4h4v-4h4V7h4"/><circle cx="4" cy="19" r="1.4" class="fill"/></svg><span>Learning Path</span></button>` : ''}
             <div class="cl-results lk-list"></div>
+            ${cfg.help ? `<button type="button" class="lk-helpbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="12" cy="16.8" r=".9" class="fill"/></svg><span>${cfg.help.label}</span></button>` : ''}
           </div>
           <div class="cl-right lk-right"></div>
         </div>
       </div>`;
     document.body.appendChild(overlay);
     const $o = (s) => overlay.querySelector(s);
+    // a help page over the window (cfg.help: { label, title, html })
+    if (cfg.help) {
+      const hb = $o('.lk-helpbtn');
+      hb.title = cfg.help.title;
+      hb.addEventListener('click', () => {
+        const pop = h('div', 'lk-helpov');
+        pop.innerHTML = `<div class="lk-helpwin" role="dialog" aria-label="${cfg.help.title}"><div class="lk-helphead"><b>${cfg.help.title}</b><button type="button" class="icon-btn lk-helpx" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="lk-helpbody">${cfg.help.html}</div></div>`;
+        const shut = () => pop.remove();
+        pop.querySelector('.lk-helpx').addEventListener('click', shut);
+        pop.addEventListener('mousedown', (e) => { if (e.target === pop) shut(); });
+        overlay.appendChild(pop);
+        pop.querySelector('.lk-helpx').focus();
+      });
+    }
     const list = $o('.lk-list'), right = $o('.lk-right'), search = $o('.cl-search'), genresEl = $o('.lk-genres');
     let genre = 'All', pick = ITEMS[0], key = null, toTab = false, caret = null, tech = '';
-    const techOf = (x) => (cfg.techOf ? cfg.techOf(x) : []);
+    const techMode = MODES.find((m) => m.techOf);
+    const techOf = (x) => (techMode && !x.iv ? techMode.techOf(x) : []);
     const techSel = $o('.lk-techsel');
-    if (techSel) {
-      const fill = () => {
-        techSel.textContent = '';
-        const all = h('option', null, `Any (${ITEMS.length})`); all.value = ''; techSel.appendChild(all);
-        cfg.techs.forEach((t) => { const n = ITEMS.filter((x) => techOf(x).includes(t)).length; const o = h('option', null, `${t} (${n})`); o.value = t; o.selected = t === tech; techSel.appendChild(o); });
-      };
-      fill();
-      techSel.addEventListener('change', () => { tech = techSel.value; renderList(); });
+    const fillTechs = () => {
+      if (!techSel) return;
+      techSel.closest('.lk-techrow').hidden = !MODES[mode].techs;
+      if (!MODES[mode].techs) return;
+      techSel.textContent = '';
+      const all = h('option', null, `Any (${ITEMS.length})`); all.value = ''; techSel.appendChild(all);
+      MODES[mode].techs.forEach((t) => { const n = ITEMS.filter((x) => techOf(x).includes(t)).length; const o = h('option', null, `${t} (${n})`); o.value = t; o.selected = t === tech; techSel.appendChild(o); });
+    };
+    if (techSel) { fillTechs(); techSel.addEventListener('change', () => { tech = techSel.value; renderList(); }); }
+    // switching lists (Licks | Scales)
+    function setMode(i) {
+      mode = i; ITEMS = MODES[i].items; GROUPS = MODES[i].groups; genre = 'All'; tech = '';
+      overlay.querySelectorAll('.lk-modes button').forEach((b) => b.classList.toggle('on', +b.dataset.mode === i));
+      search.placeholder = MODES[i].find || cfg.find; search.setAttribute('aria-label', search.placeholder);
+      fillTechs(); renderGenres(); renderList();
     }
+    overlay.querySelectorAll('.lk-modes button').forEach((b) => b.addEventListener('click', () => setMode(+b.dataset.mode)));
+    // the learning path (each style from the easiest to the hardest)
+    let pathOn = false;
+    const pathBtn = $o('.lk-pathbtn');
+    const scoreFn = () => MODES[mode].pathScore || cfg.pathScore;
+    if (pathBtn) pathBtn.addEventListener('click', () => { pathOn = !pathOn; pathBtn.setAttribute('aria-pressed', String(pathOn)); pathBtn.classList.toggle('on', pathOn); renderList(); });
+    const syncModes = () => overlay.querySelectorAll('.lk-modes button').forEach((b) => { b.hidden = !MODES[+b.dataset.mode].items.length; });
+    syncModes();
+    // seen: the ones you've opened before
+    let seen = new Set();
+    const saveSeen = () => { clearTimeout(saveSeen.t); saveSeen.t = setTimeout(() => E.store.set({ [cfg.seenKey]: [...seen].slice(-4000) }).catch(() => {}), 400); };
+    if (cfg.seenKey) E.store.get(cfg.seenKey).then((r) => { const a = r && r[cfg.seenKey]; if (Array.isArray(a)) a.forEach((x) => typeof x === 'string' && seen.add(x)); if (!overlay.hidden) renderList(); }).catch(() => {});
+    const markSeen = () => { if (!cfg.seenKey) return; let n = false; seq.forEach((x) => { if (!seen.has(x.name)) { seen.add(x.name); n = true; } }); if (n) saveSeen(); };
     let seq = [ITEMS[0]];                    // the line: the one picked, plus any combined after it
     // practice: repeat (0 = forever) · BPM · pause between times round (s) · speed up from a start BPM by a % each time round
     const prac = { ...PRAC_DEFAULTS };
@@ -878,6 +1167,7 @@
         }
       }
       if (Array.isArray(r && r[cfg.learnedKey])) learned = new Set(r[cfg.learnedKey].filter((x) => typeof x === 'string').slice(0, 3000));
+      if (cfg.alsoLearned) E.store.get(cfg.alsoLearned).then((q) => { const a = q && q[cfg.alsoLearned]; if (Array.isArray(a)) a.forEach((x) => typeof x === 'string' && learned.add(x)); }).catch(() => {});
     }).catch(() => {});
     const savePrefs = () => E.store.set({ [cfg.prefsKey]: { genre, ...prac, setup } }).catch(() => {});
     const saveLearned = () => E.store.set({ [cfg.learnedKey]: [...learned] }).catch(() => {});
@@ -896,6 +1186,12 @@
       line.cols.forEach((c) => { if (c.bar) { if (m.length) measures.push(m); m = []; } else m.push({ c: c.c.slice(), u: c.u || 0.5 }); });
       if (m.length) measures.push(m);
       work = { measures, strings: stringNamesOf(st), open: st.tune.slice().reverse(), capo: st.capo || 0, perBar: line.perBar };
+      // the chord of each bar (Fingerpicking: one chord a bar), moved to the key
+      if (!st.time && seq.every((x) => x.chords)) {
+        const k = keyNow();
+        const labels = seq.flatMap((x) => x.chords.map((c) => moveChord(c, ((k - PC[x.key]) % 12 + 12) % 12, k)));
+        if (labels.length === measures.length) work.labels = labels;
+      }
       hist = []; fut = []; edited = false;
       sel = { m: 0, k: 0, r: Math.min(sel.r, st.tune.length - 1) };
     }
@@ -941,7 +1237,7 @@
       genresEl.textContent = '';
       ['All', ...GROUPS, 'Learned'].forEach((g) => {
         const n = g === 'All' ? ITEMS.length : g === 'Learned' ? ITEMS.filter((x) => learned.has(x.name)).length : ITEMS.filter((x) => x.genre === g).length;
-        const b = h('button', `lk-genre${g === genre ? ' on' : ''}${g === 'Learned' ? ' learned' : ''}`, g === 'Learned' ? `✓ Learned ${n}` : g);
+        const b = h('button', `lk-genre${g === genre ? ' on' : ''}${g === 'Learned' ? ' learned' : ''}`, g === 'Learned' ? '✓ Learned' : g);
         b.type = 'button';
         b.title = g === 'Learned' ? `The ${cfg.nounPl} you’ve learned: ${n}` : `${g}: ${n} ${n === 1 ? cfg.noun : cfg.nounPl}`;
         b.addEventListener('click', () => { genre = g; savePrefs(); renderGenres(); renderList(); });
@@ -950,6 +1246,17 @@
     }
     function renderList() {
       list.textContent = '';
+      if (pathOn && scoreFn()) {
+        const pickIt = (x) => guard(() => { stopPlay(); pick = x; seq = [x]; renderList(); renderPick(true); });
+        list.appendChild(pathView({
+          groups: GROUPS, items: ITEMS, genre, score: scoreFn(), learned, seen, noun: cfg.noun, nounPl: cfg.nounPl,
+          current: (x) => seq.includes(x),
+          onGenre: (g) => { genre = g; renderGenres(); renderList(); },
+          onPick: pickIt,
+          onPlay: (x) => { if (!(seq.length === 1 && seq[0] === x)) pickIt(x); player.start(); },
+        }));
+        return;
+      }
       const q = search.value.trim().toLowerCase();
       const shown = ITEMS.filter((x) => (genre === 'All' || x.genre === genre || (genre === 'Learned' && learned.has(x.name))) && (!tech || techOf(x).includes(tech)) && (!q || `${x.name} ${x.genre} ${x.scale} ${techOf(x).join(' ')}`.toLowerCase().includes(q)));
       shown.slice(0, 400).forEach((x) => {
@@ -958,11 +1265,14 @@
         b.type = 'button';
         const nm = h('span', 'lk-name', x.name);
         if (learned.has(x.name)) { const ck = h('span', 'lk-learnedmark', '✓'); ck.title = 'Learned'; nm.appendChild(ck); }
+        else if (seen.has(x.name)) { const ey = h('span', 'lk-seenmark'); ey.innerHTML = ICONS.eye; ey.title = 'You’ve seen this one'; nm.appendChild(ey); }
+        if (seen.has(x.name)) row.classList.add('seen');
         const inName = x.name.includes(x.scale);
         const tq = techOf(x);
         b.append(nm, h('span', 'lk-tag', tq.length ? `${genre === 'All' || genre === 'Learned' ? `${x.genre} · ` : ''}${tq.join(', ')}` : inName ? x.genre : genre === 'All' || genre === 'Learned' ? `${x.genre} · ${x.scale}` : x.scale));
-        b.title = `Practice this ${cfg.noun}`;
-        b.addEventListener('click', () => guard(() => { stopPlay(); pick = x; seq = [x]; renderList(); renderPick(true); }));
+        b.title = `Practice this ${cfg.noun} (double-click: play it)`;
+        b.addEventListener('click', () => { if (pick === x && seq.length === 1) return; guard(() => { stopPlay(); pick = x; seq = [x]; renderList(); renderPick(true); }); });
+        b.addEventListener('dblclick', (e) => { e.preventDefault(); if (pick !== x || seq.length !== 1) { stopPlay(); pick = x; seq = [x]; renderList(); renderPick(true); } player.start(); });
         const add = h('button', 'lk-add');
         add.type = 'button';
         add.innerHTML = ICONS.combine;
@@ -1020,7 +1330,9 @@
         card.dataset.m = String(mi);
         const head = h('div', 'lkm-head');
         const grip = h('span', 'lkm-grip'); grip.innerHTML = ICONS.grip; grip.title = 'Drag to move this bar';
-        head.append(grip, h('span', 'lkm-n', `Bar ${mi + 1}`), h('span', 'lk-sp'));
+        head.append(grip, h('span', 'lkm-n', `Bar ${mi + 1}`));
+        if (work.labels && work.labels[mi]) head.appendChild(h('span', 'lkm-chord', work.labels[mi]));
+        head.appendChild(h('span', 'lk-sp'));
         const mb = (icon, title, fn, off) => { const b = h('button', 'lkm-b'); b.type = 'button'; b.innerHTML = icon; b.title = title; b.setAttribute('aria-label', title); b.disabled = !!off; b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('click', (e) => { e.stopPropagation(); fn(); barsEl.focus(); }); head.appendChild(b); };
         mb(ICONS.left, 'Move this bar left', () => mutate(() => { M.splice(mi - 1, 0, M.splice(mi, 1)[0]); sel.m = mi - 1; }), mi === 0);
         mb(ICONS.right, 'Move this bar right', () => mutate(() => { M.splice(mi + 1, 0, M.splice(mi, 1)[0]); sel.m = mi + 1; }), mi === M.length - 1);
@@ -1084,6 +1396,42 @@
       add.addEventListener('click', () => { addBar(); barsEl.focus(); });
       barsEl.appendChild(add);
       if (hadFocus) barsEl.focus({ preventScroll: true });
+      drawFret();
+    }
+    // The fretboard under the tab, turned the same way: a lick shows just the notes playing (or the
+    // spot you've picked); a scale shows the whole scale on the neck, its pattern solid, the roots red
+    let fretEl = null, board = null, hand = null;
+    const fingersOfSpots = (sp) => [...new Set(sp.map(([r]) => fingerOf(r)))];
+    const spotsOf = (col) => (col && col.c ? col.c.map((v, r) => { const m = /(\d{1,2})/.exec(v || ''); return m ? [r, +m[1]] : null; }).filter(Boolean) : []);
+    function drawFret() {
+      if (!fretEl || !work) return;
+      const box = [];
+      work.measures.forEach((ms) => ms.forEach((col) => box.push(...spotsOf(col))));
+      const maxF = Math.max(0, ...box.map(([, f]) => f));
+      const isScale = !!(seq[0] && seq[0].iv);
+      const to = Math.min(24, Math.max(12, maxF + 2));
+      const o = { open: work.open, capo: work.capo, from: 0, to, root: keyNow(), lefty: boardLefty };
+      if (cfg.fingers) o.labelOf = (r) => fingerOf(r);            // fingerpicking: the finger that plays it
+      if (isScale) {
+        const set = new Set(seq[0].iv.map((d) => (d + keyNow()) % 12));
+        o.scale = [];
+        work.open.forEach((m, r) => { for (let f = 0; f <= to; f++) if (set.has((m + work.capo + f) % 12)) o.scale.push([r, f]); });
+        o.box = box;
+      }
+      board = makeBoard(o);
+      const wrap = fretEl.querySelector('.fbh-wrap');
+      wrap.textContent = '';
+      wrap.appendChild(board.el);
+      idleBoard();
+    }
+    // stopped: a lick shows the notes in the spot you've picked
+    function idleBoard() {
+      if (!board || player.isPlaying()) return;
+      if (seq[0] && seq[0].iv) { board.play([]); return; }
+      const ms = work.measures[sel.m];
+      const sp = spotsOf(ms && ms[sel.k]);
+      board.play(sp);
+      if (hand) hand.light(fingersOfSpots(sp));
     }
     const curCol = () => work.measures[sel.m] && work.measures[sel.m][sel.k];
     function setCell(v) {
@@ -1175,7 +1523,7 @@
       const facts = h('div', 'lk-facts');
       const fact = (label, v) => { const f = h('span', 'lk-fact'); f.append(h('b', null, label), document.createTextNode(` ${v}`)); facts.appendChild(f); };
       fact('Style', [...new Set(seq.map((x) => x.genre))].join(', '));
-      fact(cfg.factLabel, [...new Set(seq.map((x) => x.scale))].join(' · '));
+      fact((MODES.find((m) => m.items.includes(seq[0].base || seq[0])) || MODES[0]).factLabel || cfg.factLabel, [...new Set(seq.map((x) => x.scale))].join(' · '));
       const tq = [...new Set(seq.flatMap((x) => techOf(x)))];
       if (tq.length) fact('Technique', tq.join(', '));
       head.appendChild(facts);
@@ -1184,7 +1532,19 @@
       // setup: key · instrument · strings · tuning · capo · time
       const setRow = h('div', 'lk-card lk-setup');
       const sr = songRootNow();
-      setRow.appendChild(field('Key', selectEl('The key to play it in', KEYS.map((name, i) => [i, `${name}${i === sr ? ' (this song)' : ''}`]), k, (v) => guard(() => { key = +v; stopPlay(); renderPick(true); }))));
+      const toKey = (v) => guard(() => { const was = player.isPlaying(); key = ((v % 12) + 12) % 12; stopPlay(); renderPick(true); if (was) player.start(); });
+      setRow.appendChild(field('Key', selectEl('The key to play it in', KEYS.map((name, i) => [i, `${name}${i === sr ? ' (this song)' : ''}`]), k, (v) => toKey(+v))));
+      // Pitch: a half step down or up (from the key it's written in)
+      const off = ((k - PC[seq[0].key]) % 12 + 18) % 12 - 6;
+      const pitch = h('span', 'lks lk-pitch');
+      const pDown = h('button', 'lks-b', '−'), pUp = h('button', 'lks-b', '+');
+      pDown.type = pUp.type = 'button';
+      pDown.title = 'Pitch: a half step down'; pUp.title = 'Pitch: a half step up';
+      const pv = h('span', 'lk-pitchv', off ? `${off > 0 ? '+' : '−'}${Math.abs(off)}` : '0');
+      pv.title = 'Half steps from the key it’s written in';
+      pDown.addEventListener('click', () => toKey(k - 1)); pUp.addEventListener('click', () => toKey(k + 1));
+      pitch.append(pDown, pv, pUp);
+      setRow.appendChild(field('Pitch', pitch));
       setRow.appendChild(field('Instrument', selectEl('What you play it on', INSTS, st.inst, (v) => {
         const sg = songSetup();
         change({ inst: v, tune: sg.inst === v ? sg.tune : tuningsFor(v, STRING_COUNTS[v][0])[0].notes.slice(), capo: v === 'bass' ? 0 : st.capo });
@@ -1211,7 +1571,7 @@
         setRow.appendChild(like);
       }
       if (cfg.setupExtra) {                 // (a window's own field: Scales' licks in the scale)
-        const el = cfg.setupExtra({ seq: () => seq.slice(), keyNow, add: (x) => guard(() => { if (seq.length >= 8) { E.toast(`Up to 8 in a row.`); return; } stopPlay(); seq.push(x); renderList(); renderPick(true); }) });
+        const el = cfg.setupExtra({ seq: () => seq.slice(), keyNow, replace: (x) => guard(() => { const was = player.isPlaying(); stopPlay(); seq[0] = x; renderPick(true); if (was) player.start(); }), add: (x) => guard(() => { if (seq.length >= 8) { E.toast(`Up to 8 in a row.`); return; } stopPlay(); seq.push(x); renderList(); renderPick(true); }) });
         if (el) setRow.appendChild(el);
       }
       right.appendChild(setRow);
@@ -1252,8 +1612,20 @@
       barsBox.appendChild(barsEl);
       barsEl.title = 'Click a spot and type a fret (two digits for 10–24) or a symbol (h p b r / \\ ~ x …); click it again to count up. Arrows move, Tab goes to the next bar, + / − add or remove a step, Backspace clears. Drag a bar by its handle to move it.';
       if (st.capo) barsBox.appendChild(h('div', 'lk-note', `Capo on fret ${st.capo}: the frets are counted from the capo.`));
+      // the fretboard under the bars
+      fretEl = h('div', 'lk-fretrow');
+      const fh = h('div', 'lk-frethead');
+      fh.append(h('span', 'lkf-l', seq[0] && seq[0].iv ? 'Fretboard · the whole scale, this pattern solid' : cfg.fingers ? 'Your Picking Hand · The Fretboard Shows The Finger For Each Note' : 'Fretboard · the notes playing'), h('span', 'lk-sp'));
+      if (cfg.fingers) {
+        hand = makeHand();
+        const row = h('div', 'lk-handrow');
+        row.append(hand.el, h('div', 'fbh-wrap'));
+        fretEl.append(fh, row);
+      } else fretEl.append(fh, h('div', 'fbh-wrap'));
+      barsBox.appendChild(fretEl);
       right.appendChild(barsBox);
       drawBars(); syncEditBtns();
+      markSeen();
 
       // practice: Play · Tempo · Repeat · Pause, and Speed Up
       right.appendChild(player.render());
@@ -1276,6 +1648,11 @@
         if (!barsEl) return;
         barsEl.querySelectorAll('.lkm-col.play').forEach((x) => x.classList.remove('play'));
         if (e) e.cols.forEach((i) => { const c = barsEl.querySelector(`.lkm-col[data-i="${i}"]`); if (c) c.classList.add('play'); });
+        // and on the fretboard
+        if (board) {
+          if (e) { const fc = flatCols(); const sp = e.cols.flatMap((i) => spotsOf(fc[i])); board.play(sp); if (hand) hand.light(fingersOfSpots(sp)); }
+          else { board.play([]); if (hand) hand.light([]); setTimeout(idleBoard, 0); }
+        }
       },
     });
     renderPick.start = () => player.start();
@@ -1336,24 +1713,57 @@
       renderGenres(); renderList(); renderPick(true);
       search.focus({ preventScroll: true });
     }
-    function close() { stopPlay(); overlay.hidden = true; }
+    function close() { stopPlay(); const hp = overlay.querySelector('.lk-helpov'); if (hp) hp.remove(); overlay.hidden = true; }
     $o('.cl-close').addEventListener('click', close);
     overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
     overlay.addEventListener('keydown', (e) => {
       if (e.key === ' ' && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); player.toggle(); }
       e.stopPropagation();
     });
-    document.addEventListener('keydown', (e) => { if (!overlay.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+    document.addEventListener('keydown', (e) => { if (!overlay.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const hp = overlay.querySelector('.lk-helpov'); if (hp) hp.remove(); else close(); } }, true);
     E.onVideo(() => { if (!overlay.hidden && !edited) renderPick(true); });
-    return { open, close, isLearned: (name) => learned.has(name), isOpen: () => !overlay.hidden };
+    return { open, close, isLearned: (name) => learned.has(name), isOpen: () => !overlay.hidden, refreshModes: () => { syncModes(); if (!overlay.hidden) { renderGenres(); renderList(); } }, setMode };
   }
 
   const LICK_ICON = '<svg viewBox="0 0 24 24" class="edicon"><path d="M4 5h4v14H4zM10 5h4v14h-4z" class="ln"/><path d="M16 6l3.5-1 3 13.5-3.5 1z" class="ln"/></svg>';
+  // Practice ▸ Licks: the licks, and the scales (from scalelib.js) in one window
+  const SCALE_MODE = { label: 'Scales', items: [], groups: [], find: 'Find A Scale', factLabel: 'Notes', pathScore: scaleScore };
+  let licksIn = null;
   const win = makeWindow({
-    id: 'licks', title: 'Licks', icon: LICK_ICON, items: LICKS, groups: GENRES, noun: 'lick', nounPl: 'licks',
-    prefsKey: 'lickPrefs', learnedKey: 'lickLearned', factLabel: 'Scale', keyFromSong: true, fingers: false,
-    techs: TECHS, techOf: techsOf, find: 'Find A Lick Or Technique',
+    id: 'licks', title: 'Licks', icon: LICK_ICON, noun: 'lick', nounPl: 'licks',
+    modes: [{ label: 'Licks', items: LICKS, groups: GENRES, techs: TECHS, techOf: techsOf, find: 'Find A Lick Or Technique', factLabel: 'Scale', pathScore: lickScore }, SCALE_MODE],
+    items: LICKS, groups: GENRES, find: 'Find A Lick Or Technique',
+    prefsKey: 'lickPrefs', learnedKey: 'lickLearned', alsoLearned: 'scaleLibLearned', seenKey: 'lickSeen', factLabel: 'Scale', keyFromSong: true, fingers: false,
+    // a scale picked: the licks whose notes are all in it, to add after it
+    setupExtra: (ctx) => {
+      const first = ctx.seq()[0];
+      if (!first || !first.iv || !licksIn) return null;
+      const frag = document.createDocumentFragment();
+      const SL = window.FretScaleLib;
+      if (SL && SL.inPattern) {
+        const pats = SL.patternNames(first.iv);
+        const ps = selectEl('Where on the neck: each pattern starts on another note of the scale, on the low string', pats.map((t, i) => [i, t]), first.pos || 0, (v) => ctx.replace(SL.inPattern(first.base || first, +v)));
+        frag.appendChild(field('Pattern', ps));
+      }
+      const fits = licksIn(first.iv);
+      const sel = h('select', 'cl-select lkf-sel');
+      sel.title = `Add a lick whose notes are all in the ${first.scaleName} scale, after it (in the same key)`;
+      const o0 = h('option', null, fits.length ? `Add One After… (${fits.length})` : 'None fit this scale'); o0.value = ''; sel.appendChild(o0);
+      let grp = null, gName = null;
+      fits.forEach((lk, i) => {
+        if (lk.genre !== gName) { grp = h('optgroup'); grp.label = lk.genre; gName = lk.genre; sel.appendChild(grp); }
+        const o = h('option', null, lk.name); o.value = String(i); grp.appendChild(o);
+      });
+      sel.disabled = !fits.length;
+      sel.addEventListener('change', () => { const lk = fits[+sel.value]; sel.value = ''; if (lk) ctx.add(lk); });
+      frag.appendChild(field('Licks In This Scale', sel, 'lkf-wide'));
+      return frag;
+    },
   });
+  function addScales(items, groups, fit) {
+    SCALE_MODE.items = items; SCALE_MODE.groups = groups; licksIn = fit;
+    win.refreshModes();
+  }
 
   // Practice (on the menu bar) ▸ Licks; the Library keeps Chords, Scales, Tabs, Strums
   E.builders.libraryMenu = (menu) => { if (E.libraryItems) menu.append(...E.libraryItems()); };
@@ -1363,6 +1773,6 @@
     menu.append(E.item({ html: `${LICK_ICON.replace('class="edicon"', '')}<span>Licks</span>`, hint: `${LICKS.length}`, onPick: () => win.open() }));
   };
 
-  window.FretLicks = { open: win.open, LICKS, TECHS, techsOf, read, readOn, shiftFor, timeBeats, lineOf, eventsOf, GENRES, isLearned: win.isLearned };
-  window.FretPracticeLib = { makeWindow, makePlayer, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
+  window.FretLicks = { open: (o = {}) => { win.open(o); if (o.mode != null) win.setMode(o.mode); }, addScales, LICKS, TECHS, techsOf, read, readOn, shiftFor, timeBeats, lineOf, eventsOf, GENRES, isLearned: win.isLearned };
+  window.FretPracticeLib = { makeWindow, makePlayer, fretboard, pathView, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
 })();

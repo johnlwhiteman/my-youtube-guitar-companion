@@ -16,12 +16,14 @@
 - 🌈 **Scales:** scales and modes on the fretboard (across or upright, low string either side), by position, with the tab underneath, and each scale’s modes one click away.
 - 🎚️ **Tabs:** write riffs and solos as tab, with bends, slides and hammer-ons.
 - ↕️ **Strums:** strum patterns drawn the way they're taught: arrows over the count, ✕ for mutes, > for accents, the song's time signature in front. Hear them on guitar or ukulele, on the song's key chord, at any BPM, with the cat strumming along.
-- 📚 **Practice ▸ Licks:** 200 licks in 14 styles (blues, rock, country, metal, jazz, funk, surf …), searchable by technique (double stops, chicken picking, open-string pull-offs, arpeggios, chromatic lines, legato, bends, turnarounds), moved to the song's key and worked out for your instrument (guitar, bass, ukulele), tuning and capo. Change the bars like in Tabs, loop them with a pause and an optional speed-up (each note lights up as it plays), tick off the ones you've learned, and put them in your notes or save them as a tab.
+- 📚 **Practice ▸ Licks:** 232 licks in 15 styles (including Rockabilly) (blues, rock, country, metal, jazz, funk, surf …), searchable by technique (flatpicking, double stops, chicken picking, open-string pull-offs, arpeggios, chromatic lines, legato, bends, turnarounds), moved to the song's key and worked out for your instrument (guitar, bass, ukulele), tuning and capo. Change the bars like in Tabs, loop them with a pause and an optional speed-up (each note lights up as it plays), tick off the ones you've learned, and put them in your notes or save them as a tab.
 - 🎼 **Practice ▸ Chords and Strumming:** common chord progressions, intros and outros by style, and a library of strum patterns, played on a looper (Tempo, Repeat, Pause, Speed Up) with the chord and strum lighting up, in the song's key, and inserted into your notes.
 - 🎯 **Practice ▸ Scales:** 27 scales (major, minor, pentatonic, blues, modes, jazz, world) as Up And Down, In Thirds and Groups Of Four exercises on the same looper, with the licks that fit each scale one pick away.
+- 🧭 **Learning paths:** every style in Licks, Fingerpicking and Strumming laid out from easiest to hardest, with your progress and what's next.
 - 🖐️ **Practice ▸ Fingerpicking:** 160+ picking patterns (Travis, arpeggios, classical, waltz, rolls, ballad, Latin …) over chord progressions, with the thumb and fingers marked, in the same practice window as the Licks.
 - 🔍 **Note Finder:** play (or pick) a note and see its frequency and every place it is on your fretboard.
-- 👂 **Ear Training:** it plays a note from anywhere on the instrument; answer with the note buttons or play/sing it into the microphone, with as many tries and repeats as you like.
+- ⭕ **Circle of Fifths** (Tools): every key, its signature, scale and chords, with what goes together lit up, sounds, and a How To Use It guide.
+- 👂 **Ear Training:** press Play and it plays random notes on your instrument; pick the letter before the plays run out.
 - 🎼 **Scale practice:** pick a scale, the strings (one, three, all) and frets, then play it freely, up, down or in random order while it listens and tells you which notes fit.
 - 🐱 **Metronome:** a lucky cat that waves on the beat. Tap or let it guess the BPM, and it follows the video's speed.
 - 🎯 **Tuner:** plucked-string or steady-tone notes for guitar, 7-string, bass and ukulele, capo included, on a fretboard where the playing string vibrates.
@@ -45,7 +47,7 @@
 2. **Open a song on YouTube** and click the lucky-cat icon in Chrome's toolbar. The companion opens beside the video.
 3. **Take notes:** type chords on one line and the lyrics under it, or use **Edit ▸ Insert ▸ Captions/Subtitles**.
 4. **Loop a part:** press **Set A** and **Set B**, then **Play**. Lower **Speed** to slow it down without changing the pitch.
-5. **Open the tools:** **Tools** opens Loops, the Metronome, Tuner and Mic Tuner (each in its own little window), Note Finder; **Practice** has Chords, Ear Training, Fingerpicking, Licks, Scales and Strumming; **Library** has Chords, Scales, Tabs and Strums.
+5. **Open the tools:** **Tools** opens Loops, the Metronome, Tuner and Mic Tuner (each in its own little window), Note Finder; **Practice** has Ear Training, Fingerpicking, Licks (with scales) and Strumming (with chord progressions), plus Statistics; **Library** has Chords, Scales, Tabs and Strums.
 6. **Save:** click **Save** once for a new video; after that, changes save by themselves. **File ▸ Save** saves every song to one file you pick (**Open** reads it back); **File ▸ Export** makes a PDF or Word document of a song.
 
 Press **F1** in the app for the full guide ([HELP.md](HELP.md)).
