@@ -21,7 +21,7 @@
 **Editors**
 - 🎼 **Chords:** every fingering, the song's own chords at the top, your own shapes. Any tuning and capo.
 - 🌈 **Scales:** scales and modes on the neck, by position, with the tab up and down underneath and a player to loop it.
-- 🎚️ **Tabs:** clean, printed-looking tab with chord names on top, stems and beams, **let ring** and **P.M.** lines, copy and paste, merge bars, a guide line under the pointer, and **A− / A+** to make it bigger.
+- 🎚️ **Tabs:** one bar that grows as you write, printed-looking with chord names on top, **Insert** a chord, another tab or a lick, **let ring** and **P.M.** lines, a capo line, a fretboard like Scales' that lights up as it plays, other **positions** for the same notes, and a player that loops just the steps you highlight.
 - ↕️ **Strums:** strum patterns as arrows, as a music score, or as tab, in any common time (2/4 to 12/8).
 
 **Practice**
@@ -69,7 +69,7 @@ The song's chords first, then every chord and fingering.
 ![Chords](docs/screenshots/chord-editor.png)
 
 ### Tabs
-Solid lines, chord names, the time signature, and a size you can read.
+One bar that grows as you write, Insert for chords, tabs and licks, and a fretboard that lights up as it plays.
 
 ![Tabs](docs/screenshots/tab-editor.png)
 

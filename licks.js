@@ -1850,5 +1850,5 @@
   };
 
   window.FretLicks = { open: (o = {}) => { win.open(o); if (o.mode != null) win.setMode(o.mode); }, addScales, LICKS, TECHS, techsOf, read, readOn, shiftFor, timeBeats, lineOf, eventsOf, GENRES, isLearned: win.isLearned };
-  window.FretPracticeLib = { playLine: play, isPlaying: () => playing, makeWindow, makePlayer, fretboard, pathView, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
+  window.FretPracticeLib = { board: makeBoard, playLine: play, isPlaying: () => playing, makeWindow, makePlayer, fretboard, pathView, cleanPrac, PRAC_DEFAULTS, eventsOf, stopPlay, parse, shiftFor, KEYS, PC, ICONS, field, selectEl, numEl, songOn, songRoot, clampN };
 })();

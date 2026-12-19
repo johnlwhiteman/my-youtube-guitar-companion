@@ -111,7 +111,7 @@
   async function loadCustoms() {
     try { const r = await E.store.get('customScales'); customs = (Array.isArray(r && r.customScales) ? r.customScales : []).map(cleanScale).filter(Boolean).slice(0, 300); } catch (_) { customs = []; }
   }
-  const persist = () => E.store.set({ customScales: customs }).catch(() => {});
+  const persist = () => E.store.set({ customScales: customs }).then(() => window.dispatchEvent(new Event('mygc:item-saved'))).catch(() => {});
   loadCustoms();
   window.addEventListener('mygc:data-changed', () => loadCustoms().then(() => { if (!overlay.hidden) { renderResults(); show(); } }));
 
@@ -138,7 +138,7 @@
     const start = o.from === 0 ? 1 : o.from;
     const cols = o.to - start + 1;
     // "along" runs down the neck (nut → body), "across" over the strings
-    const names0 = 26, nutA = names0 + openW, endA = nutA + cols * fw;
+    const names0 = o.lead != null ? Math.max(18, o.lead) : 26, nutA = names0 + openW, endA = nutA + cols * fw;
     const a0 = vert ? titleH + 4 : 0;                     // along starts here
     const c0 = vert ? 30 : titleH + 12;                   // the first string's across
     const cEnd = c0 + (n - 1) * sg;
@@ -168,7 +168,7 @@
       line(a, c0 - (nut ? 1 : 0), a, cEnd + (nut ? 1 : 0), { stroke: nut ? (o.capo ? pal.capo : pal.nut) : pal.line, 'stroke-width': nut ? 4.5 : 1.2, 'stroke-linecap': nut && o.capo ? 'round' : 'butt' });
     }
     // string names (before the nut), fret numbers (under the neck, or to its left upright)
-    const names = C.stringNames(t);
+    const names = o.stringNames || C.stringNames(t);
     for (let i = 0; i < n; i++) text(vert ? 12 : 11, cOf(i) + (vert ? 0 : 3.5), names[i] || '', { fill: pal.text, 'font-size': 9.5, 'font-weight': 600 });
     const numAt = (a, str, attrs) => (vert ? text(a + 3.5, 13, str, attrs) : text(a, H - 6, str, attrs));
     for (let f = start; f <= o.to; f++) {
@@ -458,8 +458,6 @@
     const L = window.FretPracticeLib, T = window.FretTabs;
     const box = h('div', 'sc-tabcard tb-overlay');
     const top = h('div', 'sc-tabtop');
-    top.appendChild(h('span', 'cl-hint', `Tab · Position ${k + 1}${pos === 'all' ? ' (choose a Position to change it)' : ''}`));
-    top.appendChild(h('span', 'lk-sp'));
     const dl = h('label', 'tb-switch');
     dl.title = 'Down the scale (off: up the scale)';
     const cb = h('input'); cb.type = 'checkbox'; cb.checked = tabDown;
@@ -724,5 +722,22 @@
     ed = null; pos = 'all';
     renderSetup(); renderResults(); show();
   }
-  window.FretScales = { open, openWith, close, cleanScale, SCALES, MODE_INFO, spell, ROOTS };
+  /** The Scales fretboard for any notes (Tabs uses it): spots [[string (low = 0), fret]], the root red.
+   *  o: { spots, rootPc, vertical, flip } → an <svg> (circles carry data-sf="string:fret") */
+  function spotsBoard(o) {
+    const t = C.getTuning(), capo = C.getCapo ? C.getCapo() : 0;
+    const fr = o.spots.map(([, f]) => f);
+    const hi = fr.length ? Math.max(...fr) : 5, lo = fr.filter((f) => f > 0).length ? Math.min(...fr.filter((f) => f > 0)) : 1;
+    const whole = hi > 7 || o.whole;
+    const from = 0, to = o.to != null ? o.to : whole ? Math.max(12, Math.min(22, hi + 2)) : Math.max(5, hi + 1);
+    void lo;
+    const rootPc = o.rootPc == null ? 0 : o.rootPc;
+    const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    return board({
+      tuning: t.map((x) => x + (capo || 0)), rootPc, iv: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], from, to, only: o.spots, labels: 'notes', capo, stringNames: C.stringNames(t),   // frets count from the capo; the note names are what sounds
+      pal: isDark() ? PAL.dark : { ...PAL.light, bg: 'none' }, title: '', names: NAMES, degs: {}, editable: false,
+      vertical: !!o.vertical, flip: !!o.flip, lead: o.lead,
+    });
+  }
+  window.FretScales = { open, openWith, close, cleanScale, SCALES, MODE_INFO, spell, ROOTS, spotsBoard };
 })();

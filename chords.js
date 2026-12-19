@@ -1629,6 +1629,7 @@
   async function saveCustoms() {
     useCustoms(customs);
     await E.store.set({ customChords: customs });
+    window.dispatchEvent(new Event('mygc:item-saved'));   // into your file too
     classify(); renderPanel();
     window.dispatchEvent(new Event('mygc:chords-changed'));
   }

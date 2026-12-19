@@ -895,6 +895,16 @@
         return { ok: true, name: f.name, text, size: f.size, modified: f.lastModified };
       }
       const json = String(d.json || '');
+      // after saving a tab, chord …: write to your file if Chrome already allows it; never ask
+      if (d.op === 'savequiet') {
+        const h = await lastFile();
+        if (!h) return { none: true };
+        let ok = (await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+        if (!ok) ok = (await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+        if (!ok) return { denied: true, name: h.name };
+        await writeFile(h, json);
+        return { ok: true, name: h.name };
+      }
       if (d.op === 'save') {
         const h = await lastFile();
         if (h) {

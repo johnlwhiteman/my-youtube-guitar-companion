@@ -991,6 +991,7 @@
   async function loadVideoNow(videoId, titleHint) {
     const id = videoId || GENERAL;
     if (id === currentVideo) return;
+    if (videoId && hasChrome) store.set({ lastVideo: videoId }).catch(() => {});   // the toolbar icon opens it again from any page
     const token = ++loadToken;
     if (currentVideo) {
       if (history.timer) commit();
@@ -1227,6 +1228,39 @@
       toast(`Save failed: ${e.message}`, true);
     }
   }
+  // Saving a tab, strum, chord or scale also saves your file (the one File ▸ Save writes to), quietly:
+  // no file explorer, no message. With no file yet, it says once how to pick one.
+  let quietTimer = 0, quietBusy = false, quietTold = false;
+  const toldOnce = new Set();
+  const tellOnce = (m, bad) => { if (toldOnce.has(m)) return; toldOnce.add(m); toast(m, bad); };
+  async function saveQuiet() {
+    if (quietBusy) { clearTimeout(quietTimer); quietTimer = setTimeout(saveQuiet, 800); return; }
+    quietBusy = true;
+    try {
+      const json = JSON.stringify(await backupData({ flush: false }), null, 2);
+      if (AB() && AB().saveToTarget) {
+        const r = await AB().saveToTarget(json).catch(() => null);
+        if (r && r.ok) { rememberName(r.name); return; }
+      }
+      if (DOCKED) {
+        const r = await viaPage('savequiet', { json, name: suggestName() });
+        if (r && r.ok) { rememberName(String(r.name || '')); return; }
+        if (r && r.denied) { tellOnce(`Saved here. Chrome needs your OK to write to ${r.name}: use File ▸ Save once.`, true); return; }
+      } else if (window.showSaveFilePicker) {
+        const h = await handleGet();
+        if (h) {
+          let ok = (await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (!ok) ok = (await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
+          if (ok) { try { await writeTo(h, json); rememberName(h.name); return; } catch (_) {} }
+          tellOnce(`Saved here, but not in ${h.name} (Chrome didn’t allow it, or it was moved). Use File ▸ Save once.`, true);
+          return;
+        }
+      }
+      if (!quietTold) { quietTold = true; toast('Saved. To keep it in your file too, use File ▸ Save once; after that, saving does it by itself.'); }
+    } catch (_) {
+    } finally { quietBusy = false; }
+  }
+  window.addEventListener('mygc:item-saved', () => { clearTimeout(quietTimer); quietTimer = setTimeout(saveQuiet, 400); });
   /** Everything, as the object File ▸ Save writes (and the auto backup). */
   async function backupData({ flush = true } = {}) {
     if (flush) {

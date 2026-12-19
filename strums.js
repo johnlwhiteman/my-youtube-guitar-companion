@@ -121,8 +121,8 @@
   // ---------------------------------------------------------------------------
   // Settings (yours, for every song)
   // ---------------------------------------------------------------------------
-  const prefs = { letters: false, inst: '', bpm: 90, view: 'arrows' };
-  E.store.get('strumPrefs2').then((r) => { const p = r && r.strumPrefs2; if (p) { prefs.letters = !!p.letters; prefs.inst = p.inst === 'ukulele' || p.inst === 'guitar' ? p.inst : ''; if (+p.bpm >= 30 && +p.bpm <= 260) prefs.bpm = +p.bpm; if (['arrows', 'score', 'tab'].includes(p.view)) prefs.view = p.view; } }).catch(() => {});
+  const prefs = { letters: false, inst: '', bpm: 90, view: 'arrows', hand: 'right' };
+  E.store.get('strumPrefs2').then((r) => { const p = r && r.strumPrefs2; if (p) { prefs.letters = !!p.letters; prefs.inst = p.inst === 'ukulele' || p.inst === 'guitar' ? p.inst : ''; if (+p.bpm >= 30 && +p.bpm <= 260) prefs.bpm = +p.bpm; if (['arrows', 'score', 'tab'].includes(p.view)) prefs.view = p.view; prefs.hand = p.hand === 'left' ? 'left' : 'right'; } }).catch(() => {});
   const savePrefs = () => E.store.set({ strumPrefs2: { ...prefs } }).catch(() => {});
   // guitar or ukulele: what you picked, else the song's instrument (a ukulele song: ukulele)
   const instrument = () => prefs.inst || (C.getInstrument() === 'ukulele' ? 'ukulele' : 'guitar');
@@ -137,18 +137,19 @@
   function picture(p, opt = {}) {
     const ink = opt.ink || '#1d1d1b', soft = opt.soft || '#8a8a85', red = '#c0392b';
     const n = p.cells.length;
-    const stepW = p.sub === 4 ? 30 : p.sub === 3 ? 34 : 40;
-    const left = 50, barGap = 14, perBar = p.beats * p.sub;
+    // (the same size and weight as the arrows in Practice ▸ Strumming)
+    const stepW = p.sub === 4 ? 22 : p.sub === 3 ? 25 : 28;
+    const left = 38, barGap = 12, perBar = p.beats * p.sub;
     const xOf = (i) => left + i * stepW + Math.floor(i / perBar) * barGap + stepW / 2;
-    const width = Math.ceil(xOf(n - 1) + stepW / 2 + 12);
-    const yAcc = 16, yTop = 26, yBot = 74, yLet = 94, yCount = opt.letters ? 116 : 98;
+    const width = Math.ceil(xOf(n - 1) + stepW / 2 + 10);
+    const yAcc = 13, yTop = 20, yBot = 48, yLet = 64, yCount = opt.letters ? 82 : 66;
     const height = yCount + 12;
     const o = [];
     const num = (x, y, t, size, weight, fill) => o.push(`<text x="${x}" y="${y}" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(t)}</text>`);
     // the time signature, stacked
     const [top, bottom] = timeName(p.beats).split('/');
-    num(22, 47, top, 24, 800, ink);
-    num(22, 72, bottom, 24, 800, ink);
+    num(17, 33, top, 17, 800, ink);
+    num(17, 51, bottom, 17, 800, ink);
     // bar lines
     for (let b = 1; b < p.bars; b++) { const x = xOf(b * perBar) - stepW / 2 - barGap / 2; o.push(`<line x1="${x}" y1="${yTop - 4}" x2="${x}" y2="${yCount + 4}" stroke="${soft}" stroke-width="1.2"/>`); }
     const labels = countLabels(p);
@@ -157,21 +158,21 @@
       if (opt.hl && (i === opt.sel || i === opt.now)) {
         o.push(`<rect x="${x - stepW / 2 + 2}" y="4" width="${stepW - 4}" height="${height - 8}" rx="7" fill="${i === opt.now ? opt.hlNow || 'rgba(34,163,82,.18)' : opt.hl}"/>`);
       }
-      if (v && p.acc[i]) num(x, yAcc + 4, '>', 17, 800, red);
+      if (v && p.acc[i]) num(x, yAcc + 3, '>', 13, 800, red);
       if (v === 'D' || v === 'U') {
         const down = v === 'D';
         const y1 = down ? yTop : yBot, y2 = down ? yBot : yTop, dir = down ? 1 : -1;
-        o.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2 - dir * 10}" stroke="${ink}" stroke-width="3.2" stroke-linecap="round"/>`);
-        o.push(`<path d="M${x - 8} ${y2 - dir * 13}L${x} ${y2}L${x + 8} ${y2 - dir * 13}z" fill="${ink}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`);
+        o.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>`);
+        o.push(`<path d="M${x - 5} ${y2 - dir * 6}L${x} ${y2}L${x + 5} ${y2 - dir * 6}" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`);
       } else if (v === 'X') {
-        const c = (yTop + yBot) / 2, r = 11;
-        o.push(`<path d="M${x - r} ${c - r}L${x + r} ${c + r}M${x + r} ${c - r}L${x - r} ${c + r}" stroke="${ink}" stroke-width="3.4" stroke-linecap="round"/>`);
+        const c = (yTop + yBot) / 2, r = 6;
+        o.push(`<path d="M${x - r} ${c - r}L${x + r} ${c + r}M${x + r} ${c - r}L${x - r} ${c + r}" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>`);
       } else if (opt.hits) {
         o.push(`<circle cx="${x}" cy="${(yTop + yBot) / 2}" r="2.2" fill="${soft}" opacity=".55"/>`);   // (a rest, while editing)
       }
-      if (opt.letters && v) num(x, yLet, v, 13, 700, v === 'X' ? soft : ink);
+      if (opt.letters && v) num(x, yLet, v, 11, 700, v === 'X' ? soft : ink);
       const beat = !/^[e&a]$/.test(labels[i]);
-      num(x, yCount, labels[i], beat ? 16 : 13.5, beat ? 800 : 600, beat ? ink : soft);
+      num(x, yCount, labels[i], beat ? 12.5 : 11, beat ? 700 : 500, beat ? ink : soft);
       if (opt.hits) o.push(`<rect class="sr-hit" data-i="${i}" x="${x - stepW / 2}" y="0" width="${stepW}" height="${height}" fill="transparent"/>`);
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${o.join('')}</svg>`;
@@ -216,7 +217,7 @@
   const flagsOf = (p) => (isEighths(p.beats) ? (p.sub === 1 ? 1 : 2) : (p.sub === 1 ? 0 : p.sub === 2 ? 1 : 2));
   function scorePicture(p, opt = {}) {
     const ink = opt.ink || '#1d1d1b', soft = opt.soft || '#8a8a85', red = '#c0392b';
-    const stepW = p.sub === 4 ? 30 : p.sub === 3 ? 34 : 40;
+    const stepW = p.sub === 4 ? 24 : p.sub === 3 ? 27 : 30;
     const L = layout(p, stepW);
     const mid = 58, gap = 8, top = mid - 2 * gap, bot = mid + 2 * gap, stemTop = 26;
     const height = 104, o = [];
@@ -272,7 +273,7 @@
   }
   function tabPicture(p, opt = {}) {
     const ink = opt.ink || '#1d1d1b', soft = opt.soft || '#8a8a85', red = '#c0392b';
-    const stepW = p.sub === 4 ? 30 : p.sub === 3 ? 34 : 40;
+    const stepW = p.sub === 4 ? 24 : p.sub === 3 ? 27 : 30;
     const L = layout(p, stepW);
     const tuning = C.getTuning();
     const names = C.stringNames(tuning).slice().reverse();         // thinnest on top
@@ -319,7 +320,7 @@
     try { const r = await E.store.get(k); strums = (Array.isArray(r && r[k]) ? r[k] : []).map(cleanStrum).filter(Boolean); } catch (_) { strums = []; }
     window.dispatchEvent(new Event('mygc:lists-changed'));
   }
-  const persist = () => { window.dispatchEvent(new Event('mygc:lists-changed')); return E.store.set({ [key()]: strums }).catch(() => {}); };
+  const persist = () => { window.dispatchEvent(new Event('mygc:lists-changed')); return E.store.set({ [key()]: strums }).then(() => window.dispatchEvent(new Event('mygc:item-saved'))).catch(() => {}); };
   function nextName() {
     let n = 1;
     while (strums.some((s) => new RegExp(`^Strum[ -]${n}$`, 'i').test(s.name))) n++;
@@ -500,7 +501,28 @@
   }
   function moveSel(d) { if (!cur) return; sel = (sel + d + cur.cells.length) % cur.cells.length; renderEditor(); }
 
-  let viewEl = null, playBtn = null, catArm = null;
+  let viewEl = null, playBtn = null, catArm = null, pawAt = '';
+  // the cat with a guitar: the strumming paw sweeps over the strings (mirrored for left-handed)
+  const STRUM_CAT = `<svg viewBox="0 0 36 32" class="neko strumcat" aria-hidden="true">
+    <path class="nk-fur" d="M9.6 15.2C8.2 21 8.4 26.6 10.6 29h10.8c2.2-2.4 2.4-8 1-13.8z"/>
+    <g class="nk-ears"><path class="nk-fur" d="M9.3 9.2 9.9 2.8l4.3 3.9z"/><path class="nk-fur" d="M22.7 9.2 22.1 2.8l-4.3 3.9z"/><path class="nk-inner" d="M10.4 7.4l.3-2.7 1.9 1.7z M21.6 7.4l-.3-2.7-1.9 1.7z"/></g>
+    <ellipse class="nk-fur" cx="16" cy="11.2" rx="8.2" ry="6.4"/>
+    <path class="nk-line" d="M11.9 10.6q1.2-1.3 2.4 0M17.7 10.6q1.2-1.3 2.4 0M15.3 12.6h1.4l-.7.7zM14.8 14q1.2.9 2.4 0"/>
+    <path class="nk-whisk" d="M7.3 12.2l3 .5M7.5 14.2l2.9-.3M24.7 12.2l-3 .5M24.5 14.2l-2.9-.3"/>
+    <path class="nk-collar" d="M10.2 16.9q5.8 2.7 11.6 0"/>
+    <path class="nk-neck" d="M15.5 22.6 31.2 14.6"/>
+    <path class="nk-hstock" d="M30.4 13.4l3.3-1.7 1.1 2.1-3.3 1.7z"/>
+    <path class="nk-gbody" d="M6.4 22.6c-.8 2.9 1.2 5.9 4.4 6.3 2.4.3 3.6-.9 5-1.5 1.5-.6 3.4-.3 4.3-2.1.9-1.9-.4-3.8-2.3-4.3-1.6-.4-2.4-1.6-4.3-2.2-3-.9-6.3.9-7.1 3.8z"/>
+    <circle class="nk-hole" cx="13.4" cy="24.3" r="1.6"/>
+    <path class="nk-str" d="M8.6 26.2 32.4 14.1M8.9 26.9 32.7 14.8"/>
+    <path class="nk-fur" d="M21.2 18.2c1.7.3 3.2.1 4.6-.7l.7 1.5c-1.5.9-3.2 1.1-5.1.8z"/>
+    <ellipse class="nk-fur" cx="26.9" cy="17.3" rx="2" ry="1.7"/>
+    <g class="nk-strum">
+      <path class="nk-fur" d="M10.9 16.9c-1.5 1.4-2 3.3-1.4 5.2l2.4-.4c-.4-1.3-.1-2.6.9-3.6z"/>
+      <ellipse class="nk-fur" cx="10.9" cy="23" rx="2.2" ry="1.9"/>
+      <path class="nk-line" d="M10 22v.9M10.9 21.8v.9M11.8 22v.9"/>
+    </g>
+  </svg>`;
   function renderEditor(focusName) {
     right.textContent = '';
     if (!cur) cur = blank();
@@ -636,9 +658,15 @@
     playBtn.title = playing ? 'Stop (Space)' : 'Hear it (Space)';
     playBtn.addEventListener('click', () => { if (playing) stop(); else start(); focusView(); });
     const cat = h('span', 'sr-cat');
-    const src = document.querySelector('#mtCat svg.neko');
-    if (src) { const c2 = src.cloneNode(true); c2.removeAttribute('id'); cat.appendChild(c2); catArm = c2.querySelector('.nk-arm'); }
-    cat.title = 'The cat strums along';
+    cat.innerHTML = STRUM_CAT;
+    cat.classList.toggle('lefty', prefs.hand === 'left');
+    catArm = cat.querySelector('.nk-strum');
+    pawAt = '';
+    cat.title = 'The cat strums along: down strums sweep down over the strings, up strums back up';
+    const handSel = h('select', 'cl-select sr-sel sr-hand');
+    handSel.title = 'Which hand the cat strums with';
+    [['right', 'Right-Handed'], ['left', 'Left-Handed']].forEach(([v, t]) => { const o = h('option', null, t); o.value = v; o.selected = (prefs.hand || 'right') === v; handSel.appendChild(o); });
+    handSel.addEventListener('change', () => { prefs.hand = handSel.value; savePrefs(); cat.classList.toggle('lefty', prefs.hand === 'left'); });
     const chSel = h('select', 'cl-select sr-sel');
     chSel.title = 'The chord you hear (the song’s key chord to start)';
     if (!chordName) chordName = keyChord();
@@ -659,7 +687,7 @@
       b.addEventListener('click', () => { prefs.inst = id; savePrefs(); inst.querySelectorAll('.sr-segbtn').forEach((x) => x.classList.toggle('on', x === b)); if (playing) S().setInstrument(id); });
       inst.appendChild(b);
     });
-    play.append(playBtn, cat, chSel, bpmBox, inst, window.FretStrums.volumeControl());
+    play.append(playBtn, cat, handSel, chSel, bpmBox, inst, window.FretStrums.volumeControl());
     right.appendChild(play);
     if (focusName) { name.focus(); name.select(); } else focusView();
   }
@@ -720,12 +748,14 @@
     visTimers.push(setTimeout(() => {
       if (!playing) return;
       drawView(i);
-      if (catArm && v) {
-        catArm.classList.remove('down', 'up');
-        void catArm.getBoundingClientRect();
-        catArm.style.setProperty('--mt-down', `${Math.round(Math.min(90, stepDur * 400))}ms`);
-        catArm.classList.add(v === 'U' ? 'up' : 'down');
-        setTimeout(() => catArm && catArm.classList.remove('down', 'up'), Math.min(160, stepDur * 600));
+      if (catArm) {
+        // like a real strumming hand: down to below the strings, up to above them; on a rest it keeps swinging, missing the strings
+        const to = v === 'U' ? 'hi' : v ? 'lo' : (pawAt === 'lo' ? 'hi' : 'lo');
+        catArm.style.setProperty('--sr-swing', `${Math.round(Math.max(60, Math.min(260, stepDur * 1000 * (v ? 0.55 : 0.85))))}ms`);
+        catArm.classList.toggle('miss', !v);
+        catArm.classList.remove('hi', 'lo');
+        catArm.classList.add(to);
+        pawAt = to;
       }
     }, delay));
     if (visTimers.length > 64) visTimers = visTimers.slice(-32);
@@ -737,7 +767,8 @@
     visTimers.forEach(clearTimeout); visTimers = [];
     const snd = S();
     if (snd) { snd.stop(); snd.setInstrument(null); }
-    if (catArm) catArm.classList.remove('down', 'up');
+    if (catArm) catArm.classList.remove('hi', 'lo', 'miss');
+    pawAt = '';
     if (!overlay.hidden) renderEditor();
   }
 

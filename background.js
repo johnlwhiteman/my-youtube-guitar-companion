@@ -28,18 +28,35 @@ const setMode = (mode) => chrome.storage.local.set({ mode });
 const getPopup = async () => (await chrome.storage.session.get('popup')).popup || null;
 
 // ---------------------------------------------------------------------------
-// Toolbar icon: enabled on YouTube only; click opens the last-used mode.
+// Toolbar icon: works everywhere. On YouTube it opens the last-used mode; anywhere
+// else it opens the window on its own (the tools, your songs; a video when you go to one).
 // ---------------------------------------------------------------------------
-async function updateAction(tabId, url) {
-  try {
-    if (YOUTUBE_RE.test(url || '')) await chrome.action.enable(tabId);
-    else await chrome.action.disable(tabId);
-  } catch (_) {}
+async function updateAction(tabId) {
+  try { await chrome.action.enable(tabId); } catch (_) {}
 }
 
 chrome.action.onClicked.addListener(async (tab) => {
   try {
-    if ((await getMode()) === 'docked') {
+    const onYouTube = YOUTUBE_RE.test(tab.url || '');
+    if (!onYouTube) {
+      // not on YouTube: use a YouTube video tab you have open, or open your last song's video in a new tab
+      let yt = await bestYouTubeTab();
+      if (!yt) {
+        const got = await chrome.storage.local.get(['lastVideo', 'videos']).catch(() => ({}));
+        let lastVideo = got.lastVideo;
+        if (!lastVideo && got.videos) lastVideo = (Object.entries(got.videos).sort((x, y) => ((y[1] && y[1].savedAt) || 0) - ((x[1] && x[1].savedAt) || 0))[0] || [])[0];
+        const url = /^[\w-]{11}$/.test(String(lastVideo || '')) ? `https://www.youtube.com/watch?v=${lastVideo}` : 'https://www.youtube.com/';
+        yt = await chrome.tabs.create({ url, windowId: tab.windowId, active: true });
+        await new Promise((res) => {
+          const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); res(); };
+          const on = (id, info) => { if (id === yt.id && info.status === 'complete') done(); };
+          const t = setTimeout(done, 8000);
+          chrome.tabs.onUpdated.addListener(on);
+        });
+        yt = (await chrome.tabs.get(yt.id).catch(() => null)) || yt;
+      } else await chrome.tabs.update(yt.id, { active: true }).catch(() => {});
+      await openEditorWindow(yt.id, yt.windowId);
+    } else if ((await getMode()) === 'docked') {
       await sendToTab(tab.id, { type: 'mygc:toggleDock' });
     } else {
       await openEditorWindow(tab.id, tab.windowId);
@@ -207,12 +224,12 @@ async function hostCheck(msg, sender) {
 // ---------------------------------------------------------------------------
 // Editor window
 // ---------------------------------------------------------------------------
-async function openEditorWindow(tabId, windowId) {
+async function openEditorWindow(tabId, windowId, alone = false) {
   const existing = await getPopup();
   if (existing) {
     try {
       await chrome.windows.update(existing.id, { focused: true });
-      if (existing.ytTabId !== tabId) await bindPopupToTab(existing, tabId, windowId);
+      if (tabId != null && existing.ytTabId !== tabId) await bindPopupToTab(existing, tabId, windowId);
       return;
     } catch (_) {
       await chrome.storage.session.remove('popup'); // stale
@@ -221,7 +238,7 @@ async function openEditorWindow(tabId, windowId) {
 
   const yt = await chrome.windows.get(windowId);
   const prev = { state: yt.state, left: yt.left, top: yt.top, width: yt.width, height: yt.height };
-  const canShrink = yt.state !== 'fullscreen' && yt.width - POPUP_WIDTH >= MIN_YT_WIDTH;
+  const canShrink = !alone && yt.state !== 'fullscreen' && yt.width - POPUP_WIDTH >= MIN_YT_WIDTH;   // (not a page that isn't YouTube)
 
   let shrunk = false;
   if (canShrink) {

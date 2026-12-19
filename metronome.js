@@ -24,7 +24,7 @@
     ['beep', 'Beep'], ['click', 'Click'], ['wood', 'Woodblock'], ['drums', 'Drums'],
     ['cowbell', 'Cowbell'], ['hihat', 'Hi-hat'], ['rim', 'Rimshot'], ['clave', 'Clave'],
   ];
-  let prefs = { sound: 'beep', volume: 0.8, follow: true, withVideo: false };
+  let prefs = { sound: 'beep', volume: 0.8, follow: true, withVideo: false, hand: 'left' };
   let on = false;
 
   // ---------------------------------------------------------------------------
@@ -404,6 +404,11 @@
     menu.appendChild(E.sep());
     menu.appendChild(E.item({ html: '<span>Follow the video’s speed</span>', selected: prefs.follow, onPick: () => { prefs.follow = !prefs.follow; savePrefs(); render(); } }));
     menu.appendChild(E.item({ html: '<span>Only while the video plays</span>', selected: prefs.withVideo, onPick: () => { prefs.withVideo = !prefs.withVideo; savePrefs(); render(); } }));
+    // which paw the cat waves (as the cat sees it: its left paw is on your right)
+    menu.appendChild(E.item({
+      html: '<span>The cat waves its</span>', hint: prefs.hand === 'right' ? 'Right Paw' : 'Left Paw',
+      sub: (m) => [['left', 'Left Paw'], ['right', 'Right Paw']].forEach(([v, t]) => m.appendChild(E.item({ html: `<span>${t}</span>`, selected: prefs.hand === v, onPick: () => { prefs.hand = v; savePrefs(); render(); } }))),
+    }));
     menu.appendChild(E.sep());
     menu.appendChild(E.item({ html: '<span>Half time</span>', hint: `÷2 → ${clampBpm(bpm / 2)}`, onPick: () => setBpm(bpm / 2) }));
     menu.appendChild(E.item({ html: '<span>Double time</span>', hint: `×2 → ${clampBpm(bpm * 2)}`, onPick: () => setBpm(bpm * 2) }));
@@ -417,6 +422,7 @@
     const { bpm } = settings();
     $('metro').classList.toggle('on', on);
     $('mtCat').setAttribute('aria-pressed', String(on));
+    $('mtCat').classList.toggle('righty', prefs.hand === 'right');
     $('mtOn').setAttribute('aria-checked', String(on));
     $('mtOnLabel').textContent = on ? 'On' : 'Off';
     if (document.activeElement !== bpmIn) bpmIn.value = String(bpm);
@@ -444,6 +450,8 @@
       if (Number.isFinite(p.volume)) prefs.volume = Math.max(0, Math.min(1, p.volume));
       prefs.follow = p.follow !== false;
       prefs.withVideo = p.withVideo === true;
+      prefs.hand = p.hand === 'right' ? 'right' : 'left';
+      render();
     }
   }).catch(() => {});
   render();

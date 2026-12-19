@@ -2767,7 +2767,7 @@ html[data-theme="dark"] .lk-onb.on { color: #6fdc96; }
 .tb-overlay .tb-grid.solid .tb-tsline { background: linear-gradient(color-mix(in srgb, var(--text) 42%, transparent), color-mix(in srgb, var(--text) 42%, transparent)) center / 100% 1px no-repeat; }
 /* a light guide line down the step you point at */
 .tb-overlay .tb-grid .tb-col:not(.tb-bar):not(.tb-labels):not(.tb-timesig) { position: relative; }
-.tb-overlay .tb-grid .tb-col:not(.tb-bar):not(.tb-labels):not(.tb-timesig):hover::before {
+.tb-overlay .tb-grid .tb-col:not(.tb-bar):not(.tb-labels):not(.tb-timesig):not(.tb-edge):not(.tb-capocol):hover::before {
   content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%);
   background: color-mix(in srgb, var(--focus) 30%, transparent); border-radius: 1px; pointer-events: none; z-index: 0; }
 .tb-overlay .tb-grid .tb-cell > span, .tb-overlay .tb-grid .tb-chname { position: relative; z-index: 1; }
@@ -2839,7 +2839,7 @@ html:not([data-theme="dark"]) #videoMenu .menu-item { color: #111; }
 .sc-tabcard .tb-view .tb-grid .tb-col.play { background: color-mix(in srgb, #1e9e4a 14%, transparent); border-radius: 4px; }
 .sc-tabcard .tb-view .tb-grid .tb-col.play .tb-cell:not(.tb-chordcell):not(.tb-tickcell) > span { background: #1e9e4a; color: #fff; border-radius: 4px; }
 /* Let Ring / P.M.: a dashed line over the steps, the name at the start, a hook at the end */
-.tb-overlay .tb-grid { --tbmark: calc(14px * var(--tbz)); }
+.tb-overlay .tb-grid { --tbmark: calc(16px * var(--tbz)); }
 .tb-overlay .tb-grid .tb-markcell { height: var(--tbmark); cursor: default; position: relative; overflow: visible; background: none !important; }
 .tb-overlay .tb-grid .tb-markcell.mk { background: linear-gradient(to right, color-mix(in srgb, var(--text) 70%, transparent) 50%, transparent 50%) left 60% / calc(6px * var(--tbz)) 1px repeat-x !important; }
 .tb-overlay .tb-grid .tb-markcell.mk-start { background-position: right 60% !important; background-size: calc(6px * var(--tbz)) 1px !important; }
@@ -2853,3 +2853,87 @@ html:not([data-theme="dark"]) #videoMenu .menu-item { color: #111; }
 .sc-board circle.sc-on { fill: #1e9e4a !important; stroke: color-mix(in srgb, #1e9e4a 35%, transparent); stroke-width: 6; paint-order: stroke; }
 .sc-tabcard .tb-chname { cursor: pointer; }
 .sc-tabcard .tb-chname { user-select: none; }
+.sc-tabcard { margin-top: 0; gap: 4px; }
+.sc-tabtop { justify-content: flex-start; }
+.sc-boardwrap { margin-bottom: 0; }
+/* Tabs: a note over a step */
+.tb-overlay .tb-grid .tb-note { position: absolute; left: 0; bottom: 0; z-index: 3; white-space: nowrap; font: italic 500 calc(11.5px * var(--tbz)) system-ui, sans-serif; color: color-mix(in srgb, var(--text) 75%, transparent); background: transparent !important; cursor: pointer; padding: 0 2px; }
+.tb-overlay .tb-grid .tb-note:hover { color: var(--focus); }
+.tb-right { position: relative; }
+.tb-noteinput { position: absolute; z-index: 20; width: 220px; height: 28px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+/* Tabs: Positions… and the fretboard with the fingers */
+.tb-possel { max-width: 200px; }
+
+
+/* Tabs: one bar to write in, Insert ▾, the highlight bar, the capo line, the fretboard (like Scales) */
+.tb-insbtn { font-weight: 600; }
+.tb-insmenu { position: fixed; z-index: 2147483600; max-height: calc(100vh - 12px); overflow-y: auto; min-width: 220px; }
+.tb-insmenu .tb-symk { display: inline-block; min-width: 22px; font: 700 12px 'Roboto Mono', monospace; color: var(--accent, #2f80ed); }
+.tb-single { width: max-content; min-width: 100%; }
+.tb-grid .tb-col.in-range { background: color-mix(in srgb, #2f80ed 13%, transparent); }
+.tb-grid .tb-col.in-range .tb-cell:not(.tb-chordcell):not(.tb-tickcell):not(.tb-markcell) > span { background: transparent; }
+.tb-selbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; margin-bottom: 6px; border-radius: 8px;
+  background: color-mix(in srgb, #2f80ed 9%, var(--paper)); border: 1px solid color-mix(in srgb, #2f80ed 30%, transparent); }
+.tb-selbar[hidden] { display: none; }
+.tb-selinfo { font: 600 12px system-ui, sans-serif; color: var(--text); margin-right: 6px; }
+.tb-grid .tb-capocol { width: 10px; cursor: default; }
+.tb-grid .tb-capocol .tb-cell { width: 10px; cursor: default; }
+.tb-grid .tb-capocol .tb-capoln { background: linear-gradient(90deg, transparent 2px, #c98a2e 2px, #c98a2e 7px, transparent 7px) !important; }
+.tb-grid .tb-capocol .tb-capoln::before, .tb-grid .tb-capocol .tb-capoln::after { display: none !important; }
+html[data-theme="dark"] .tb-grid .tb-capocol .tb-capoln { background: linear-gradient(90deg, transparent 2px, #e0a650 2px, #e0a650 7px, transparent 7px) !important; }
+.tb-capon { font: 800 11px system-ui, sans-serif; color: #b5781f; background: none !important; padding: 0 !important; }
+html[data-theme="dark"] .tb-capon { color: #e0a650; }
+.tb-boardbox { margin-top: 10px; padding: 8px 10px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); }
+.tb-boardbox[hidden] { display: none; }
+.tb-boardhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.tb-boardlbl { font: 600 12px system-ui, sans-serif; color: var(--muted); }
+.tb-boardhead .cl-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-boardsvg { overflow-x: auto; display: flex; justify-content: center; }
+.tb-boardsvg svg { max-width: 100%; height: auto; }
+.tb-fold { margin-top: 8px; }
+.tb-fold > summary { cursor: pointer; font: 700 11px system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 4px 6px; list-style: revert; }
+.tb-fold2 { margin: 2px 0 2px 8px; }
+.tb-fold2 > summary { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text); font-weight: 600; }
+.tb-foldin { display: flex; flex-direction: column; }
+.tb-foldhead { font: 600 11px system-ui, sans-serif; color: var(--muted); padding: 6px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-foldrow { text-align: left; background: none; border: 0; padding: 4px 8px 4px 14px; border-radius: 6px; cursor: pointer; color: var(--text); font: 12.5px system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-foldrow:hover { background: var(--hover, rgba(0,0,0,.05)); }
+/* Tabs: notes picked with Ctrl+click; ties / slurs; the toolbar on one line from the left */
+.tb-grid .tb-cell.nsel { outline: 2px solid #e08a1e; outline-offset: -2px; border-radius: 4px; background-color: color-mix(in srgb, #e08a1e 14%, transparent); }
+.tb-mgrid { position: relative; }
+.tb-ties { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 2; }
+.tb-ties path { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; }
+.tb-tools { flex-wrap: wrap; justify-content: flex-start; }
+.tb-tools .tb-zoom { margin-left: 4px; }
+.tb-tools .tb-possel, .tb-tools .tb-orient { width: auto; }
+.tb-tools .tb-flip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The metronome cat waving its right paw instead: mirrored */
+.mt-cat.righty svg.neko { transform: scaleX(-1); }
+/* The strumming cat: a guitar, and a paw that sweeps down and up over the strings */
+.sr-overlay .sr-cat svg.strumcat { width: 58px; height: 52px; }
+.sr-cat.lefty svg.strumcat { transform: scaleX(-1); }
+.strumcat .nk-neck { fill: none; stroke: #8a5a2b; stroke-width: 2.4; stroke-linecap: round; }
+.strumcat .nk-hstock { fill: #6b4423; stroke: #3a2410; stroke-width: .5; }
+.strumcat .nk-gbody { fill: #e09a4a; stroke: #7a4a1c; stroke-width: .8; }
+.strumcat .nk-hole { fill: #4a2c12; }
+.strumcat .nk-str { fill: none; stroke: #fff3d6; stroke-width: .45; opacity: .9; }
+.strumcat .nk-strum { transform-box: view-box; transform-origin: 10.9px 17px; transform: translate(0, 0); transition: transform var(--sr-swing, 140ms) ease-in-out; }
+.strumcat .nk-strum.hi { transform: translate(.9px, -3.4px) rotate(-7deg); }
+.strumcat .nk-strum.lo { transform: translate(-.5px, 3px) rotate(7deg); }
+@media (prefers-reduced-motion: reduce) { .strumcat .nk-strum { transition-duration: 0s; } }
+/* submenus over the editor windows too (they were behind them), scrolling when long */
+.sub-menu { z-index: 2147483601; max-height: calc(100vh - 12px); overflow-y: auto; }
+/* Tabs: the fretboard at the left */
+.tb-boardsvg { justify-content: flex-start; }
+.tb-vfr { font-family: 'Roboto Mono', monospace; min-width: 64px; letter-spacing: .5px; }
+/* Tabs: + / − at each end of the tab */
+.tb-grid .tb-col.tb-edge { display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 22px; padding: 0 3px; align-self: stretch; }
+.tb-edgebtn { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--border); background: var(--paper); color: var(--text); font: 700 13px system-ui, sans-serif; line-height: 1; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.tb-edgebtn:hover:not(:disabled) { background: var(--hover); border-color: #2f80ed; color: #2f80ed; }
+.tb-edgebtn:disabled { opacity: .35; cursor: default; }
+/* Tabs: empty chord-name boxes over the steps, shown while the pointer is over the top of the tab */
+.tb-chslot { display: inline-block; width: calc(14px * var(--tbz, 1)); height: calc(13px * var(--tbz, 1)); border: 1px dashed color-mix(in srgb, #2f80ed 55%, transparent); border-radius: 3px; visibility: hidden; cursor: text; background: transparent !important; padding: 0 !important; }
+.tb-mgrid:has(.tb-chordcell:hover, .tb-markcell:hover) .tb-chslot { visibility: visible; }
+.tb-chslot:hover { background: color-mix(in srgb, #2f80ed 14%, transparent) !important; border-style: solid; }
+.tb-chin { width: 56px; font: 700 12px system-ui, sans-serif; padding: 1px 4px; border: 1px solid #2f80ed; border-radius: 4px; background: var(--paper); color: var(--text); position: relative; z-index: 3; }
+.tb-boardsvg { overflow-x: visible; }

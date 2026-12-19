@@ -395,11 +395,29 @@
         if (once) { close(); return; }
         if (i !== chosen) showChord(name);
       };
-      card.addEventListener('click', (e) => { if (!e.target.closest('.cl-act')) pick(); });
+      // click: use it; double-click: hear it (on your instrument, tuning and capo)
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.cl-act')) return;
+        if (e.detail > 1) return;
+        clearTimeout(card._t);
+        card._t = setTimeout(pick, 260);
+      });
+      card.addEventListener('dblclick', (e) => { if (e.target.closest('.cl-act')) return; clearTimeout(card._t); hearShape(v); });
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
       grid.appendChild(card);
     });
     detail.appendChild(grid);
+  }
+  // a shape, strummed down (low to high) on the song's instrument
+  function hearShape(v) {
+    const snd = window.FretStrums && window.FretStrums.sound;
+    if (!snd || !v) return;
+    const t = C.getTuning(), capo = C.getCapo ? C.getCapo() : 0;
+    snd.stop();
+    const inst = C.getInstrument ? C.getInstrument() : 'guitar';
+    snd.setInstrument(inst === 'guitar' && t.length === 7 ? 'guitar7' : inst);
+    let at = snd.start() + 0.05;
+    v.frets.forEach((f, i) => { if (f >= 0 && t[i] != null) { snd.note(t[i] + capo + f, at, 0.5, 2.2); at += 0.035; } });
   }
   const typeOf = (name) => {
     const m = /^([A-G])(#|b)?/.exec(name || '');

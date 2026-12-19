@@ -108,18 +108,19 @@
     ['Tabs', () => window.FretTabs && window.FretTabs.open()],
     ['Strums', () => window.FretStrums && window.FretStrums.open()],
   ];
-  const PRAC = PRACTICE.map(([name, , fn]) => [name, fn]).concat([['Statistics', () => window.FretPracticeStats && window.FretPracticeStats.open()]]);
+  const PRAC = PRACTICE.map(([name, , fn]) => [name, fn]);
+  const STATS = [['Statistics', () => window.FretPracticeStats && window.FretPracticeStats.open()]];
   function iconNav(here, leave) {
     const nav = h('span', 'wn-nav wn-icons');
     const group = (label, list) => {
       const g = h('span', 'wn-igroup');
       g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
-      g.appendChild(h('span', 'wn-ilbl', label));
+      if (label) g.appendChild(h('span', 'wn-ilbl', label));
       list.forEach(([name, fn]) => {
         const b = h('button', `wn-ib${name === here ? ' here' : ''}`);
         b.type = 'button';
         b.innerHTML = NAV_ICONS[name] || '';
-        b.title = name === here ? `${name} (you're here)` : `${label} ▸ ${name}`;
+        b.title = name === here ? `${name} (you're here)` : label ? `${label} ▸ ${name}` : name;
         b.setAttribute('aria-label', name);
         if (name === here) { b.setAttribute('aria-current', 'page'); b.disabled = true; }
         b.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -128,7 +129,7 @@
       });
       return g;
     };
-    nav.append(group('Editors', LIB), h('span', 'wn-isep'), group('Practice', PRAC));
+    nav.append(group('Editors', LIB), h('span', 'wn-isep'), group('Practice', PRAC), h('span', 'wn-isep'), group('', STATS));
     return nav;
   }
 
